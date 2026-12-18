@@ -1,193 +1,124 @@
-# OneOCR standalone 1.0.0
+# OneOCR Standalone
 
-OneOCR standalone is an OCR engine that reproduces the text-recognition pipeline of Windows Snipping Tool's
-`oneocr.dll`: detector, line reading, rejection and reading order. It is a portable C++ library with a C API, a
-command-line tool, Python / C / C++ bindings, a WebAssembly module for the browser and a Chrome / Edge extension.
-It needs neither the DLL nor Windows.
+**An optimized, cross-platform C++ port of Microsoft OneOCR from Windows Snipping Tool.**
 
-> **Bring your own `oneocr.onemodel`.** This project ships an extractor. Microsoft’s original model,
-> the extracted files and `oneocr.dll` are excluded from the source tree and all release downloads.
-> This project is independent of Microsoft.
+OneOCR Standalone runs the original OneOCR model offline on Linux, macOS, Windows and in the browser.
+
+The port replaces `oneocr.dll` with C++ code that detects text, recognizes lines, locates words, scores confidence and determines reading order. The SDKs include ONNX Runtime for inference. Your app can run OneOCR without installing Windows or Snipping Tool and without calling a Microsoft service.
+
+**You supply `oneocr.onemodel`.** Extract it once with the included tool and reuse the same `model/` folder on all eight targets. Microsoft’s model and original DLL are excluded from the downloads.
+
+[Download an SDK](#downloads) · [Quick start](#quick-start) · [Integration](#embed-in-an-app) · [Full benchmarks](BENCHMARKS.md) · [Build from source](BUILD.md)
+
+## Performance against Microsoft OneOCR
+
+On Windows x64, the port processed **19.9% more images per second** than `oneocr.dll` while using **14.0% fewer CPU cycles**. Across 250 images, the OCR calls took **52.39 seconds** with the port and **62.83 seconds** with the DLL.
+
+| Windows x64, CPU | Microsoft `oneocr.dll` | OneOCR Standalone |
+| --- | ---: | ---: |
+| Throughput | 3.98 images/s | **4.77 images/s** |
+| Median latency | 163 ms | **138 ms** |
+| 95th percentile latency | 632 ms | **523 ms** |
+| Peak private memory | 1,550 MiB | **1,337 MiB** |
+
+These are warm runs on an Intel Core i5-12400F, with 10 images from each of 25 datasets and four rounds in alternating order. The port processes text lines in parallel and reuses temporary buffers during detection and recognition. Performance on other platforms will vary.
+
+**How closely does it match the DLL?** In a separate test on 20,160 images, the two implementations returned identical text, geometry, styles and confidence values on 19,568 images. Both rejected 29 inputs. The remaining 563 results differed, mostly on large pages. [See results by dataset, accuracy scores and browser timings](BENCHMARKS.md).
 
 ## Downloads
 
-**[Get the complete source and all eight SDKs](https://github.com/delolimancer/OneOCR-standalone/archive/refs/tags/v1.0.0.zip)** or pick one archive below. The source includes the C++ engine, CLI, Windows Setup, extractors, bindings, browser code and extension. Each file in [`packages/`](packages/) matches the corresponding [Release download](https://github.com/delolimancer/OneOCR-standalone/releases/tag/v1.0.0) byte for byte.
+| Platform | Download | Test coverage |
+| --- | --- | --- |
+| Windows | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-x64.zip) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-arm64.zip) | x64 tested on hardware. ARM64 cross-built only. |
+| Linux | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-x64.tar.gz) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-arm64.tar.gz) | Both architectures tested under QEMU. |
+| macOS | [Intel](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-x64.tar.gz) · [Apple silicon](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-arm64.tar.gz) | Both cross-built. Runtime testing still needed. |
+| Browser | [WebAssembly](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-wasm.zip) · [WebGPU](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-webgpu.zip) | CPU recommended. WebGPU requires JSPI and is experimental. |
 
-| Download | Package | Coverage or requirements |
-|---|---|---|
-| [Windows x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-x64.zip) | `oneocr-1.0.0-nomodel-win-x64.zip` | Tested on Windows x64 |
-| [Windows ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-arm64.zip) | `oneocr-1.0.0-nomodel-win-arm64.zip` | Cross-built, runtime unverified |
-| [Linux x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-x64.tar.gz) | `oneocr-1.0.0-nomodel-linux-x64.tar.gz` | Tested under QEMU |
-| [Linux ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-arm64.tar.gz) | `oneocr-1.0.0-nomodel-linux-arm64.tar.gz` | Tested under QEMU |
-| [macOS Intel](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-x64.tar.gz) | `oneocr-1.0.0-nomodel-macos-x64.tar.gz` | Cross-built, runtime unverified |
-| [macOS Apple Silicon](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-arm64.tar.gz) | `oneocr-1.0.0-nomodel-macos-arm64.tar.gz` | Cross-built, runtime unverified |
-| [Browser · WebAssembly](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-wasm.zip) | `oneocr-1.0.0-nomodel-wasm.zip` | CPU, automatic single-thread fallback |
-| [Browser · WebGPU](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-webgpu.zip) | `oneocr-1.0.0-nomodel-webgpu.zip` | Experimental, needs JSPI and WebGPU |
+[All releases](https://github.com/delolimancer/OneOCR-standalone/releases) · [Source code with all eight SDKs](https://github.com/delolimancer/OneOCR-standalone/archive/refs/heads/main.zip) · [SHA-256 checksums](SHA256SUMS) · [Platform requirements](SUPPORT.md)
 
-Extract one package for your target. **You can reuse a single local `model/` folder across all eight builds.**
-The engine and runtimes are prebuilt. No model download occurs. See [checksums](SHA256SUMS) and [test coverage](SUPPORT.md).
+Each archive in [`packages/`](packages/) matches its v1.0.0 release download. Extract the entire archive for your target before running the examples.
 
-## Windows quick start
+## Quick start
 
-1. Download the Windows ZIP for your computer and **extract the entire ZIP** to a writable folder.
-2. Open **`OneOCR-Setup.exe`**. Drop your own `oneocr.onemodel` from Windows Snipping Tool into the window or
-   click **Choose model file**. You can leave the original file where it is.
-3. Setup verifies the saved files, reads a sample image and creates `model/` beside the app.
-   Click **Try an image** to read text, then **Copy text** to copy it.
+### Windows
 
-![OneOCR Setup showing the file picker and drop area](docs/windows-setup.png)
+1. Open **`OneOCR-Setup.exe`** in the extracted folder. No Python installation is needed.
+2. Drag your copy of `oneocr.onemodel` from Snipping Tool into the window or click **Choose model file**.
+3. Setup creates `model/`, verifies the extracted files and reads a sample image. Click **Try an image** to read your own file.
 
-Setup and OCR work offline with no Python installation. Reopen Setup to use the existing model.
-The window supports English and Vietnamese. Keep the original and extracted files on your machine.
+<details>
+<summary>Show the Windows model picker</summary>
 
-## Linux and macOS
+![OneOCR Setup with the model picker and drop area](docs/windows-setup.png)
 
-Use a `model/` folder prepared on Windows or extract the original file once. Run these commands inside the unpacked SDK. Only the extraction step uses Python.
+</details>
+
+### Linux and macOS
+
+Copy an existing `model/` into the unpacked SDK, or run the extractor once with Python and PyCryptodome.
 
 ```sh
 python3 -m pip install pycryptodome
 python3 oneocr_extract.py "/path/to/oneocr.onemodel" model
-./oneocr --text model selftest/images/en_small_line.png
 ```
+
+The native CLI runs without Python. Try the included image from the SDK directory.
+
+```sh
+./oneocr --text model selftest/images/en_small_line.png
+# Small single line 42
+```
+
+On Windows the equivalent command is `.\bin\oneocr_cli.exe --text model selftest\images\en_small_line.png`. Omit `--text` to get JSON with line and word boxes, reading order and confidence scores.
+
+### Browser
+
+Start with the WebAssembly package. Run `python serve.py` in its directory, open <http://127.0.0.1:8765/> and select the extracted `model/` folder and an image. The browser reads both locally. An existing web app can serve the SDK files directly.
 
 ## Embed in an app
 
-**Desktop** — Follow [INTEGRATE.md](sdk/desktop/INTEGRATE.md) in your unpacked SDK. Use the C ABI, C++17 wrapper or Python binding. With CMake, set `-DOneOCR_DIR=/path/to/unpacked-sdk` and add the following after defining your app target.
+**Desktop** — Link the prebuilt library through the [C API](include/oneocr_core.h) or use the [C++17 wrapper](sdk/cpp/oneocr.hpp) or [Python binding](sdk/python/oneocr.py). The [desktop integration guide](sdk/desktop/INTEGRATE.md) covers CMake, runtime libraries and working examples.
 
-```cmake
-find_package(OneOCR CONFIG REQUIRED)
-target_link_libraries(my_app PRIVATE OneOCR::Core)
-oneocr_stage_runtime(my_app)
+```cpp
+#include <oneocr.hpp>
+
+// Pass the extracted model folder and the ONNX Runtime library from the SDK.
+oneocr::Engine ocr(modelDir, ortPath);
+// Reuse the instance for each image. Input pixels are interleaved 8-bit RGB.
+std::string json = ocr.run(rgb, width, height, strideBytes);
 ```
 
-At runtime pass the path to the user's extracted folder and the ONNX Runtime library to the engine.
-The helper copies only runtime libraries. It leaves model selection to your app.
-
-**Browser** — Pick [WebAssembly](sdk/browser/wasm/README.md) for CPU or [WebGPU](sdk/browser/webgpu/README.md) for experimental GPU recognition. Copy the files listed in that SDK's README into your web app. Given a folder picker (`webkitdirectory`) and an image file input, call
+**Web** — Both browser SDKs expose the same JavaScript API. Use a directory picker for the model and a file input for the image.
 
 ```js
 import { createOCR } from "./oneocr/sdk.js";
+
 const ocr = await createOCR(folderInput.files);
-const { lines } = await ocr.run(imageInput.files[0]);
-console.log(lines.map(line => line.text).join("\n"));
-ocr.terminate(); // Or reuse the instance for more images before terminating it.
+try {
+  const { lines } = await ocr.run(imageInput.files[0]);
+  console.log(lines.map(line => line.text).join("\n"));
+} finally {
+  ocr.terminate();
+}
 ```
 
-For a local demo, run `python serve.py` in the browser package and select the extracted folder. See [WEB.md](WEB.md) for hosting, the optional Chrome / Edge extension and GPU requirements.
+[WebAssembly example](sdk/browser/wasm/README.md) · [WebGPU example](sdk/browser/webgpu/README.md) · [Hosting and Chrome / Edge extension](WEB.md)
 
-## Compatibility
+## Optional recognition modes
 
-- **Default mode = the DLL's behaviour.** On Windows x64 the default result equals the reference engine's bit for
-  bit on all 21,520 benchmark images, and `oneocr.dll`'s on 19,597 of 20,160. The other 563 differ from the DLL
-  exactly as the reference engine always has (a known parity gap, mostly large pages); see `SUPPORT.md`.
-- **Other platforms** run the same code with another compiler, libm and ONNX Runtime build. Their small numerical
-  differences are measured and listed in `SUPPORT.md`.
-- **Improved modes are opt-in** and differ from the DLL by design: `accents`, `sizefix`, `crop`. `crop_fallback`
-  and the WebGPU backend are EXPERIMENTAL.
+Default mode follows Microsoft OneOCR’s behavior. Enable these options when the input calls for them.
 
-## Command-line output
+| Input | CLI option | What changes |
+| --- | --- | --- |
+| Latin text with missing diacritics | `--accents` | Rechecks lines for dropped accents. |
+| Images outside the 50–10,000 px range | `--sizefix` | Adapts the input and maps boxes back to the original image. |
+| A single cropped word or line | `--crop` | Skips page detection and runs the recognizer directly. |
+| Low-confidence crops | `--crop --crop-fallback 0.5` | Retries recognition below 0.5 confidence. Experimental. |
 
-[`QUICKSTART.md`](QUICKSTART.md) has the steps for each platform: Windows, Linux, macOS, the browser, the extension,
-Python, C and C++.
-What changed: [`CHANGELOG.md`](CHANGELOG.md) and [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
+[Mode benchmarks](BENCHMARKS.md#optional-modes) · [CLI and self-tests](QUICKSTART.md) · [Native API notes](docs/NATIVE.md) · [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
 
-```
-bin\oneocr_cli.exe model page.png            # Windows
-./oneocr model page.png                      # Linux / macOS
-```
+## License
 
-For plain text add `--text`. In JSON mode each CLI record includes `image` and either `result` or `error`. The C API returns the recognition result directly. Its `lines` array contains text, boxes, word confidences and other metadata.
+This independent project is unaffiliated with Microsoft. The [MIT license](LICENSE) covers the project’s own code and documentation. Microsoft retains the rights to its model and `oneocr.dll`. Keep the original file and extracted resources local.
 
-## Public C API
-
-`include/oneocr_core.h`:
-
-```
-void* oc_create(const char* model_dir, const char* ort_library, int threads);   // NULL: oc_last_error()
-int   oc_set_threads(void* h, int threads, int det_threads);
-int   oc_set_mode(void* h, const char* name, const char* value);               // accents / sizefix / crop / ...
-char* oc_run(void* h, const uint8_t* rgb, int width, int height, int stride);   // JSON, free with oc_free
-void  oc_free(char* s);
-const char* oc_error(void* h);
-const char* oc_last_error(void);
-void  oc_destroy(void* h);
-```
-
-- **Handles:**
-  - A handle runs one `oc_run` at a time and already uses every core. Use one handle per thread for concurrent
-    pages.
-  - Handles can be created and destroyed any number of times; `oc_destroy` frees all of a handle's memory.
-- **Image size:** the default mode refuses images outside 50..10000 px, as the DLL does. `sizefix` reads them.
-- **`fallback`** counts places where an image would need a code path that only the reference engine has. It was 0
-  on every benchmark image.
-- **Out of memory:**
-  - `oc_run` returns NULL with an error that says where, for example `line run: ... bad_alloc`.
-  - A line that fails fails the whole page, so a result never has lines missing.
-  - The handle stays usable.
-  - If a model cannot be loaded on first use, that handle keeps failing: destroy it and create a new one.
-  - On Linux an allocation fails like this only under an address-space limit or with overcommit off. Otherwise the
-    kernel's OOM killer may end the process (`SUPPORT.md`).
-
-## Bindings
-
-- **Python:** `sdk/python/oneocr.py` uses ctypes and needs no package; Pillow is needed only for `run_file`.
-- **C:** `sdk/c/example.c`.
-- **C++:** `sdk/cpp/oneocr.hpp`, a header-only C++17 RAII wrapper that throws exceptions instead of returning NULL,
-  with `sdk/cpp/example.cpp`.
-- **JavaScript:** `sdk.js` wraps `oneocr.js`, an ES module (types in `oneocr.d.ts`) that runs the engine in a worker. The API is in
-  [`WEB.md`](WEB.md).
-
-## Modes
-
-| Mode | CLI | What | Default |
-|---|---|---|---|
-| default | — | `oneocr.dll`'s behaviour | on |
-| `accents` | `--accents` | re-reads Latin lines whose accents the default reading drops | off |
-| `sizefix` | `--sizefix [asis\|scaleN\|padN]` | reads images outside 50..10000 px | off |
-| `crop` | `--crop` | reads a single word or line crop without the detector | off |
-| `crop_fallback` | `--crop-fallback CONF` | EXPERIMENTAL: re-reads a crop at a smaller scale when its confidence is below CONF | off |
-
-## Self-test
-
-Every desktop package has a `selftest/` directory. Run the checks from the package root.
-
-- `python selftest/selftest.py model` OCRs synthetic pages in the default and accents modes. It compares the results with the
-  Windows x64 build's and checks the Python binding. The pages cover Latin, Vietnamese, Chinese, Japanese, Korean
-  and Cyrillic text, plus rotated, inverted and JPEG pages.
-- `python selftest/runtime_check.py` needs no model folder. It checks that the library, ONNX Runtime and the system ICU load.
-- `selftest/selftest.ps1` (Windows) needs no Python.
-
-`docs/ci/github-actions-runtime-check.yml` is a workflow template that runs `runtime_check.py` on hosted runners for
-every desktop platform. It is not enabled and never uploads models.
-
-## Building from source
-
-For a custom build, see [`BUILD.md`](BUILD.md). Windows builds use MSVC. Linux and macOS are cross-built with zig. WebAssembly uses
-emsdk 4.0.23 with ONNX Runtime 1.27.0 static libraries.
-
-## Licences
-
-OneOCR standalone is released under the [MIT License](LICENSE). The licence covers this project's own code and
-documentation. It grants no rights to Microsoft's models or to `oneocr.dll`, which are not part of the project.
-
-Third-party components keep their own licences. `THIRD_PARTY_NOTICES.md` lists the third-party components with their versions and licences. The licence texts are in
-`licenses/`.
-
-| Component | Licence | Where |
-|---|---|---|
-| ONNX Runtime | MIT, with its own third-party notices | every package |
-| libjpeg-turbo | IJG, BSD-3-Clause and zlib | every package |
-| stb_image | MIT or public domain | every package |
-| ICU | Unicode licence | web package, extension, Linux packages |
-| Emscripten | MIT / University of Illinois | web package and extension |
-| Dawn | BSD-3-Clause | WebGPU build only |
-| Microsoft Visual C++ runtime | Visual Studio redistributable files | Windows packages |
-| OneOCR models (`model/`) | Microsoft's, not covered by the MIT licence | supplied and extracted locally by the user |
-
-Windows and macOS use the system ICU. The Linux packages ship ICU 72.1 for machines without one; a system ICU is
-used first.
-
-## Not included
-
-- `oneocr.onemodel`, the contents of `model/` and `oneocr.dll`.
-- The project's research code and benchmark data.
+See [third-party notices](THIRD_PARTY_NOTICES.md) for ONNX Runtime and the other bundled components.

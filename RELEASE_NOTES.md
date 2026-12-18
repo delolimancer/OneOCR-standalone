@@ -2,9 +2,7 @@
 
 Engine release 2026-12-15. This is the first public SDK release.
 
-OneOCR standalone is a portable reimplementation of the OCR pipeline of Windows Snipping Tool's `oneocr.dll`. It
-runs as a C++ library, a command-line tool, Python / C / C++ bindings, a WebAssembly module and a Chrome / Edge
-extension, without the DLL and without Windows.
+OneOCR Standalone ports Microsoft OneOCR from Windows Snipping Tool to Linux, macOS and the web. The same C++ implementation runs on Windows without `oneocr.dll`. It uses the original OneOCR model and processes images locally.
 
 **Model setup.** Supply your own `oneocr.onemodel` from Windows Snipping Tool. Extract the complete Windows
 ZIP, open `OneOCR-Setup.exe` and choose your file. The app runs offline without Python. Other platforms can use
@@ -13,14 +11,9 @@ resources and `oneocr.dll`. The project is independent of Microsoft.
 
 ## Highlights
 
-- **One C++ engine for 8 targets**, with no Python, NumPy or OpenCV at run time:
-  - Windows x64 / ARM64, Linux x64 / ARM64, macOS Intel / Apple Silicon;
-  - WebAssembly with threads and SIMD, a single-thread fallback, and an EXPERIMENTAL WebGPU build.
-- **DLL-compatible by default.** On Windows x64 the default mode returns the reference engine's result bit for bit
-  on all 21,520 benchmark images. It returns `oneocr.dll`'s result on 19,597 of 20,160.
-- **Faster than the DLL.** On Windows x64 it takes 0.83 times the DLL's time (4.77 against 3.98 images per second)
-  and uses 0.86 times its CPU cycles. Peak memory is lower: 1337 against 1550 MB private. Cold start is 0.35 s
-  against 0.95 s.
+- **One C++ port, eight targets.** Windows, Linux and macOS each have x64 and ARM64 SDKs. The two browser packages provide WebAssembly on CPU and experimental WebGPU recognition.
+- **Windows x64 performance.** The port processed 4.77 images/s against 3.98 for the original DLL, a 19.9% throughput gain over four rounds of 250 images. CPU cycles dropped by 14.0% and peak private memory fell from 1,550 to 1,337 MiB.
+- **Compatibility.** On 20,160 inputs, 19,568 full results matched `oneocr.dll`, both implementations rejected the same 29 images, and 563 outputs differed. See [benchmarks and methodology](BENCHMARKS.md).
 - **Robust under memory pressure.**
   - Out of memory gives an error, never a crash or a page with lines missing.
   - Handles can be created and destroyed without leaking.
@@ -31,7 +24,7 @@ resources and `oneocr.dll`. The project is independent of Microsoft.
 
 | Platform | Status | What ran |
 |---|---|---|
-| Windows x64 | REGRESSION VERIFIED | real hardware: 21,520 images × every mode, performance, out of memory, lifecycle, threads, clean package test |
+| Windows x64 | REGRESSION VERIFIED | real hardware: 21,520 default-mode inputs and separate mode tests, performance, out of memory, lifecycle, threads, clean package test |
 | Windows ARM64 | BUILD VERIFIED, runtime UNVERIFIED | static checks; never run (no ARM64 Windows machine) |
 | Linux x64 | RUNTIME VERIFIED (QEMU) | self-test, C / C++ examples, Python binding, lifecycle, out of memory; 200-image sample × 5 modes |
 | Linux ARM64 | RUNTIME VERIFIED (QEMU) | the same, with a 353-image sample × 5 modes |
@@ -50,8 +43,8 @@ No platform is labelled PRODUCTION READY.
 Full figures are in `SUPPORT.md`.
 
 - **Windows x64.**
-  - The default mode equals the reference engine on 21,520 / 21,520 images, with all 175 accuracy values equal.
-  - `accents`, `sizefix` and `crop` also equal the reference engine on every image.
+  - The port and the project's Python reference agreed on all 21,520 default-mode inputs, including 146 shared rejections. All 175 accuracy metrics matched.
+  - `accents`, `sizefix` and `crop` also agree with the Python reference on their respective test sets.
 - **Accepted deviations.**
   - **563 images differ from `oneocr.dll`** on Windows x64, exactly as the reference engine always has. In metrics
     this is 19 values lower and 22 higher than the DLL's. The largest is OmniDocBench precision −0.151 (Chinese

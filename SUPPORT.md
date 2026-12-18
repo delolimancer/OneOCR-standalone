@@ -1,14 +1,14 @@
 # OneOCR standalone 1.0.0 — support matrix
 
-The 1.0.0 engine binaries are those of release candidate 7 (RC7), unchanged. Every number below comes from the release
-regression of release candidates RC6 and RC7.
+For the direct comparison with the original Microsoft OneOCR DLL, see [benchmarks by dataset](BENCHMARKS.md). This page covers the port's platform support and regression tests. The v1.0.0 runtime comes from release candidate 7 (RC7). See [build notes](BUILD.md#release-packages) for packaging details.
+
 - RC7 is RC6 plus one fix: `oc_destroy` now frees the handle's models and ONNX Runtime sessions. RC6 kept about
   25 MB per destroyed handle.
 - RC7's OCR output was compared with RC6's image by image, and was the same on every image compared (see below).
 
 The public packages require a local model prepared by the user. See `QUICKSTART.md`.
 Windows packages include the Visual C++ runtime DLLs. Linux packages include ICU 72.1 as a fallback.
-The engine binaries are unchanged. The Windows setup utility is a separate addition. Its x64 build was
+The Windows setup utility is a separate addition. Its x64 build was
 tested with a local model, including extraction, OCR and comparison with the Python output.
 The ARM64 utility was cross-built and has not been run on hardware.
 
@@ -48,10 +48,8 @@ Platforms keep the status they reached in testing. Nothing that has not run is l
 
 ## Accuracy
 
-- **Windows x64, default mode:** identical to the reference Python engine on 21,520 / 21,520 images (every field, bit
-  for bit) and to `oneocr.dll` on 19,597 / 20,160 images. The 563 others differ from the DLL exactly as the reference
-  Python engine does (a known parity gap of the reference, mostly large pages); every accuracy metric of every dataset
-  and language equals the reference engine's (175 / 175 values).
+- **Windows x64, default mode.** On 20,160 inputs compared with `oneocr.dll`, the port produced 19,568 identical results and 563 different results. Both implementations rejected the remaining 29 inputs. Counting shared rejections gives 19,597 agreements. These differences from the DLL were already present in the Python reference.
+  - In a separate comparison with that reference, the port matched all 21,520 outcomes, including 146 shared rejections. All 175 accuracy metrics by dataset and language were equal.
   - Against `oneocr.dll`, at the level of metrics, 19 values are lower and 22 higher; all 41 are exactly the
     reference engine's.
   - The largest are on OmniDocBench: precision −0.151 (Chinese −0.235), recall +0.538, F1 +0.202. The engine reads
@@ -135,23 +133,21 @@ count on 249. Main metric per dataset (token F1, word accuracy for word crops, C
 
 ## Performance (Windows x64, real hardware)
 
-Measured with RC7 on a quiet machine (2026-12-14). The sample is 250 images, 10 per dataset. Each pass runs in a
-fresh process, and the engines take turns in rotating order over 4 rounds. Figures are for the steady state.
+Measured with RC7 on an Intel Core i5-12400F running Windows 11 (2026-12-14). See the [timings by dataset](BENCHMARKS.md#windows-x64-performance). The sample covers 250 images, 10 per dataset. Each implementation started in a fresh process for each of four rounds. Execution order reversed each round. The first pass warmed the models and the second supplied the timing results.
 
-| Engine | Throughput | Median / p95 per image | CPU cycles | Peak private / working set |
+| Engine | Throughput | Median / p95 per image | CPU cycles | Peak private / working set (MiB) |
 |---|---|---|---|---|
-| this engine, RC7 (C API) | 4.77 img/s | 138 / 523 ms | 1152 G | 1337 / 876 MB |
-| this engine, RC2 (C API) | 4.75 img/s | 139 / 528 ms | 1154 G | 1327 / 880 MB |
-| reference Python engine | 4.72 img/s | 140 / 525 ms | 1158 G | 1341 / 967 MB |
-| `oneocr.dll` | 3.98 img/s | 163 / 632 ms | 1339 G | 1550 / 1020 MB |
+| this engine, RC7 (C API) | 4.77 img/s | 138 / 523 ms | 1152 G | 1337 / 876 |
+| this engine, RC2 (C API) | 4.75 img/s | 139 / 528 ms | 1154 G | 1327 / 880 |
+| reference Python engine | 4.72 img/s | 140 / 525 ms | 1158 G | 1341 / 967 |
+| `oneocr.dll` | 3.98 img/s | 163 / 632 ms | 1339 G | 1550 / 1020 |
 
-- Compared round by round, this engine takes 0.83 times the DLL's time and 0.86 times its CPU cycles.
-- Its results equal the Python engine's on 250/250 images, and the DLL's on 237/250.
+- The port took 16.6% less time and used 14.0% fewer CPU cycles than the DLL on this sample.
+- On this timing sample, all 250 results matched the Python reference and 237 matched the DLL.
 - RC7 is not slower than RC2: 0.996 times the time and 0.998 times the cycles. Peak private memory overlaps across
   rounds: median 1318 against 1310 MB, with a round-to-round range of 45 MB.
 
-Cold start, from process start to the first result on one image: `oneocr_cli.exe` 0.35 s, the Python engine 0.69 s,
-the DLL 0.95 s.
+Median time from process launch to exit for one FUNSD page, over six launches per command, was 0.353 s for `oneocr_cli.exe`, 0.691 s for the Python reference and 0.947 s for the DLL called from Python. These timings include image decoding and, for the Python commands, interpreter startup.
 
 Footprint (win-x64, uncompressed): `oneocr_core.dll` 0.66 MB and `oneocr_cli.exe` 1.1 MB, plus ONNX Runtime 1.27.0
 (15.4 MB).

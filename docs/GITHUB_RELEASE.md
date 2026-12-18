@@ -1,25 +1,24 @@
-Choose **one SDK** for your app, or download the **[complete source with all eight SDKs](https://github.com/delolimancer/OneOCR-standalone/archive/refs/tags/v1.0.0.zip)**. Each SDK is prebuilt and runs OCR locally.
+**OneOCR Standalone ports Microsoft OneOCR from Windows Snipping Tool to Linux, macOS and the browser.** It also runs natively on Windows. The portable C++ implementation uses the original OneOCR model and works offline without `oneocr.dll` or a Microsoft cloud service.
 
-**Bring your own `oneocr.onemodel`.** The original file, extracted resources and `oneocr.dll` are excluded from every download. Keep them on your device. The same extracted folder works across the eight packages.
+On Windows x64, the port handled **4.77 images/s** against **3.98 images/s** for the original DLL. That’s **19.9% higher throughput** with **14.0% fewer CPU cycles** on the same 250 images across four rounds. [See the measurements and the separate 20,160-image compatibility test](https://github.com/delolimancer/OneOCR-standalone/blob/main/BENCHMARKS.md).
 
-| Download | Package | Coverage or requirements |
-|---|---|---|
-| [Windows x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-x64.zip) | `oneocr-1.0.0-nomodel-win-x64.zip` | Tested on Windows x64 |
-| [Windows ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-arm64.zip) | `oneocr-1.0.0-nomodel-win-arm64.zip` | Cross-built, runtime unverified |
-| [Linux x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-x64.tar.gz) | `oneocr-1.0.0-nomodel-linux-x64.tar.gz` | Tested under QEMU |
-| [Linux ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-arm64.tar.gz) | `oneocr-1.0.0-nomodel-linux-arm64.tar.gz` | Tested under QEMU |
-| [macOS Intel](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-x64.tar.gz) | `oneocr-1.0.0-nomodel-macos-x64.tar.gz` | Cross-built, runtime unverified |
-| [macOS Apple Silicon](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-arm64.tar.gz) | `oneocr-1.0.0-nomodel-macos-arm64.tar.gz` | Cross-built, runtime unverified |
-| [Browser · WebAssembly](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-wasm.zip) | `oneocr-1.0.0-nomodel-wasm.zip` | CPU, automatic single-thread fallback |
-| [Browser · WebGPU](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-webgpu.zip) | `oneocr-1.0.0-nomodel-webgpu.zip` | Experimental, needs JSPI and WebGPU |
+**Bring your own `oneocr.onemodel`.** Extract it once and use the same local `model/` folder with any of the eight SDKs. The downloads exclude Microsoft’s original model, extracted resources and `oneocr.dll`.
+
+### Choose a package
+
+| Platform | Download | Test coverage |
+| --- | --- | --- |
+| Windows | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-x64.zip) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-arm64.zip) | x64 tested on hardware. ARM64 cross-built only. |
+| Linux | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-x64.tar.gz) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-arm64.tar.gz) | Both architectures tested under QEMU. |
+| macOS | [Intel](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-x64.tar.gz) · [Apple silicon](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-arm64.tar.gz) | Both cross-built. Runtime testing still needed. |
+| Browser | [WebAssembly](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-wasm.zip) · [WebGPU](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-webgpu.zip) | CPU recommended. WebGPU requires JSPI and is experimental. |
+
+[Source with all eight SDKs and current documentation](https://github.com/delolimancer/OneOCR-standalone/archive/refs/heads/main.zip) · [Checksums](https://github.com/delolimancer/OneOCR-standalone/blob/v1.0.0/SHA256SUMS)
 
 ### First run
 
-- **Windows** — Extract the entire ZIP. Open `OneOCR-Setup.exe` and drop in your model. Setup verifies the extracted files and reads a sample image. No Python required.
-- **Linux or macOS** — Reuse the extracted folder or use `oneocr_extract.py` with PyCryptodome. See `QUICKSTART.md`.
-- **Desktop integration** — Read `INTEGRATE.md` for CMake, C, C++17 and Python examples. Pass your own model directory to the engine.
-- **Browser integration** — Use `createOCR` from `sdk.js` and select the extracted folder. Each package includes TypeScript declarations, a demo and a local server. WebGPU needs cross-origin isolation and a compatible browser.
+- **Windows** — Extract the entire ZIP, open `OneOCR-Setup.exe` and drop in your model. Setup verifies the files and reads a sample image. No Python required.
+- **Linux and macOS** — Reuse the prepared folder or extract your original file with `oneocr_extract.py` and PyCryptodome. See the [quick start](https://github.com/delolimancer/OneOCR-standalone/blob/main/QUICKSTART.md).
+- **Browser** — Use `createOCR` from `sdk.js` with the extracted folder. Both browser SDKs include a demo and TypeScript declarations. [Browser integration](https://github.com/delolimancer/OneOCR-standalone/blob/main/WEB.md)
 
-The Chrome / Edge extension is available in the source tree. The two automatic GitHub source downloads include the same eight files under `packages/`.
-
-[Checksums](https://github.com/delolimancer/OneOCR-standalone/blob/v1.0.0/SHA256SUMS) · [Quick start](https://github.com/delolimancer/OneOCR-standalone/blob/v1.0.0/QUICKSTART.md) · [Compatibility and tests](https://github.com/delolimancer/OneOCR-standalone/blob/v1.0.0/SUPPORT.md)
+The [desktop integration guide](https://github.com/delolimancer/OneOCR-standalone/blob/main/sdk/desktop/INTEGRATE.md) covers CMake, C, C++17 and Python. The optional Chrome / Edge extension is in the source tree. Both automatic source downloads below contain the versioned SDKs under `packages/`.
