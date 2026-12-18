@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "OneOCR standalone",
+  "version": "1.0.0",
+  "version_name": "1.0.0",
+  "description": "Run offline OCR in your browser with WebAssembly. Import your own extracted model folder in Options.",
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
+  "permissions": [
+    "offscreen",
+    "contextMenus"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
+  "optional_host_permissions": [
+    "<all_urls>"
+  ]
+}

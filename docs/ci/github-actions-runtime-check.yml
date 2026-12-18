@@ -1,0 +1,66 @@
+# NOT ENABLED: a GitHub Actions workflow the project owner can add (.github/workflows/) to check the release packages on
+# hosted runners of the platforms this machine cannot run: macOS Intel and Apple Silicon, Windows ARM64, Linux ARM64.
+# It runs selftest/runtime_check.py (no models: the library, the shipped ONNX Runtime and the system ICU load and have
+# what the engine needs). The OCR self-test (selftest/selftest.py) needs the user's own model folder, which must never
+# be uploaded to a CI service (Microsoft's models are not redistributable).
+# Input: the URL of a folder with the release packages (e.g. a GitHub release's download URL).
+name: runtime-check
+on:
+  workflow_dispatch:
+    inputs:
+      base_url: {description: "URL of the folder with oneocr-<version>-<target> packages", required: true}
+      version: {description: "release version, e.g. 1.0.0-nomodel", required: true}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the shipped ONNX Runtime needs macOS 13.4 (x64) / 14.0 (arm64); check the runner labels GitHub offers
+          - {os: macos-15-intel, target: macos-x64, ext: tar.gz}
+          - {os: macos-15, target: macos-arm64, ext: tar.gz}
+          - {os: windows-11-arm, target: win-arm64, ext: zip}
+          - {os: windows-2022, target: win-x64, ext: zip}
+          - {os: ubuntu-24.04, target: linux-x64, ext: tar.gz}
+          - {os: ubuntu-24.04-arm, target: linux-arm64, ext: tar.gz}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: download and unpack
+        shell: bash
+        run: |
+          f=oneocr-${{ inputs.version }}-${{ matrix.target }}.${{ matrix.ext }}
+          curl -fsSL -o "$f" "${{ inputs.base_url }}/$f"
+          if [ "${{ matrix.ext }}" = zip ]; then 7z x -y "$f" >/dev/null; else tar -xzf "$f"; fi
+      - name: Linux ICU
+        if: startsWith(matrix.os, 'ubuntu')
+        run: sudo apt-get install -y libicu-dev
+      - name: macOS quarantine and load commands
+        if: startsWith(matrix.os, 'macos')
+        run: |
+          d=oneocr-${{ inputs.version }}-${{ matrix.target }}
+          xattr -dr com.apple.quarantine "$d" || true
+          otool -l "$d/lib/oneocr_core.dylib" | grep -A4 -E "LC_BUILD_VERSION|LC_VERSION_MIN"
+          otool -L "$d/lib/oneocr_core.dylib" "$d/bin/oneocr_cli"
+      - name: runtime check
+        shell: bash
+        run: python oneocr-${{ inputs.version }}-${{ matrix.target }}/selftest/runtime_check.py
+      - name: "CLI starts (no model folder: must print an error, not crash)"
+        shell: bash
+        run: |
+          d=oneocr-${{ inputs.version }}-${{ matrix.target }}
+          if [ -f "$d/bin/oneocr_cli.exe" ]; then c="$d/bin/oneocr_cli.exe"; else c="$d/oneocr"; fi
+          set +e; "$c" no_such_model_dir "$d/selftest/images/en_small_line.png"; rc=$?
+          echo "exit code $rc"; test $rc -lt 128
+      - name: "C example links against the library and loads it (no model folder: an error, not a crash)"
+        if: ${{ !startsWith(matrix.os, 'windows') }}
+        shell: bash
+        run: |
+          cd oneocr-${{ inputs.version }}-${{ matrix.target }}/sdk/c
+          case "${{ matrix.target }}" in
+            macos-*) cc example.c -I../../include ../../lib/oneocr_core.dylib -Wl,-rpath,@executable_path/../../lib -o ex ;;
+            *) cc example.c -I../../include -L../../lib -l:oneocr_core.so -Wl,-rpath,'$ORIGIN/../../lib' -o ex ;;
+          esac
+          set +e; ./ex no_such_model_dir ../../selftest/images/en_small_line.ppm; rc=$?
+          echo "exit code $rc"; test $rc -lt 128

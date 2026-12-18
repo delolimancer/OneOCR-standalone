@@ -1,0 +1,8 @@
+81ba94259ecd20c600e5c928ed5313c41b7ee797fb64eb1da8121e11d01f9b5c  packages/oneocr-1.0.0-nomodel-linux-arm64.tar.gz
+90ca1d99ee1235be0d422ca2af756dee0a7f26f61813ba84d9a151f1ceb075c5  packages/oneocr-1.0.0-nomodel-linux-x64.tar.gz
+c2d4bcc75c49f98b33e577f5fef3f87ffd64cb26e0919d2727c5af47e5905dd0  packages/oneocr-1.0.0-nomodel-macos-arm64.tar.gz
+56254815247518a65e227737dca80f71208cc8741ac57bd4f18d88e1c5deeaff  packages/oneocr-1.0.0-nomodel-macos-x64.tar.gz
+37e2a574f7be592bae8cb1da3c75504c577623f57f577ae3f9f2d376c1d4d3c6  packages/oneocr-1.0.0-nomodel-wasm.zip
+8549cf9e78ea378ce5280fb71763e1bc51c4a2225d558ddf7e7d6c0c9843faaa  packages/oneocr-1.0.0-nomodel-webgpu.zip
+d8b910be469ff6d3187f2c464a18cc6c71ecd66fd0a5ea8dcb77babcdaa8f3b2  packages/oneocr-1.0.0-nomodel-win-arm64.zip
+d9e23fd95d07e8bbe4678a13f88da9adf9dc5b94ea0e1618db99f8f3c4ef7313  packages/oneocr-1.0.0-nomodel-win-x64.zip

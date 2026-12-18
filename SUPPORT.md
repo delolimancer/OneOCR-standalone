@@ -1,0 +1,191 @@
+# OneOCR standalone 1.0.0 — support matrix
+
+The 1.0.0 engine binaries are those of release candidate 7 (RC7), unchanged. Every number below comes from the release
+regression of release candidates RC6 and RC7.
+- RC7 is RC6 plus one fix: `oc_destroy` now frees the handle's models and ONNX Runtime sessions. RC6 kept about
+  25 MB per destroyed handle.
+- RC7's OCR output was compared with RC6's image by image, and was the same on every image compared (see below).
+
+The public packages require a local model prepared by the user. See `QUICKSTART.md`.
+Windows packages include the Visual C++ runtime DLLs. Linux packages include ICU 72.1 as a fallback.
+The engine binaries are unchanged. The Windows setup utility is a separate addition. Its x64 build was
+tested with a local model, including extraction, OCR and comparison with the Python output.
+The ARM64 utility was cross-built and has not been run on hardware.
+
+**Accepted for 1.0.0:** the release accepts the deviations listed on this page, with their measured sizes:
+- the Windows x64 parity gap with `oneocr.dll` (563 images, inherited from the reference engine);
+- the numerical drift of WebAssembly and Linux ARM64;
+- the small-sample VinText and CC-OCR Arabic deltas of the WebAssembly modes;
+- the `crop_fallback` differences.
+
+Platforms keep the status they reached in testing. Nothing that has not run is labelled as verified.
+
+## Status labels
+
+| Label | Meaning |
+|---|---|
+| PRODUCTION READY | Regression verified on real hardware, performance within tolerance, out-of-memory and lifecycle checked, clean package test passed |
+| REGRESSION VERIFIED | Accuracy compared with the reference on the benchmark datasets (scope given below). Windows x64: no loss on any dataset or language. Other platforms: numerical drift only (every dataset that moves is listed; over whole datasets none by 0.1 or more) |
+| RUNTIME VERIFIED | The release binaries ran (real machine or emulator): load, create, run, destroy, every mode, errors |
+| BUILD VERIFIED | Built and statically checked (format, CPU, exports, dependencies, minimum OS, signature); never run here |
+| UNVERIFIED | Not run here (no machine). Only BUILD VERIFIED, the package self-test and a CI template |
+| EXPERIMENTAL | Works, with a measured drawback or not enough checks; off by default |
+| BLOCKED | Cannot go further for a reason outside the project |
+
+## Platforms
+
+| Platform | Package | Status | What ran |
+|---|---|---|---|
+| Windows x64 | `win-x64.zip` | REGRESSION VERIFIED | 21,520 images of 25 datasets in every mode, real hardware; clean package test |
+| Windows ARM64 | `win-arm64.zip` | BUILD VERIFIED, runtime UNVERIFIED | static checks only (no ARM64 Windows machine); the package's `selftest/` kit is ready to run |
+| Linux x64 | `linux-x64.tar.gz` | RUNTIME VERIFIED (QEMU) | Debian 13 in QEMU (TCG emulation): package self-test, C / C++ examples, Python binding, lifecycle, out of memory, 200-image sample in every mode |
+| Linux ARM64 | `linux-arm64.tar.gz` | RUNTIME VERIFIED (QEMU) | Debian 13 aarch64 in QEMU (TCG emulation): package self-test, C / C++ examples, Python binding, lifecycle, out of memory, 353-image sample in every mode |
+| macOS x64 (Intel) | `macos-x64.tar.gz` | BUILD VERIFIED, runtime UNVERIFIED | static checks only (no Mac) |
+| macOS arm64 (Apple Silicon) | `macos-arm64.tar.gz` | BUILD VERIFIED, runtime UNVERIFIED | static checks only (no Mac) |
+| Browser, WebAssembly CPU | `wasm.zip`, extension from source | REGRESSION VERIFIED (Node: default mode on every image, other modes on samples), RUNTIME VERIFIED (Chrome, Edge, Firefox) | every benchmark image in Node; 55-image set and API checks in three browsers; MV3 extension lifecycle |
+| Browser, WebGPU | `webgpu.zip` (`oneocr_gpu.*`) | EXPERIMENTAL | Chrome / Edge with JSPI + WebGPU; slower than the CPU build on every machine measured. The WebGPU SDK requests GPU recognition explicitly |
+| Safari | — | UNVERIFIED | no Apple machine |
+
+## Accuracy
+
+- **Windows x64, default mode:** identical to the reference Python engine on 21,520 / 21,520 images (every field, bit
+  for bit) and to `oneocr.dll` on 19,597 / 20,160 images. The 563 others differ from the DLL exactly as the reference
+  Python engine does (a known parity gap of the reference, mostly large pages); every accuracy metric of every dataset
+  and language equals the reference engine's (175 / 175 values).
+  - Against `oneocr.dll`, at the level of metrics, 19 values are lower and 22 higher; all 41 are exactly the
+    reference engine's.
+  - The largest are on OmniDocBench: precision −0.151 (Chinese −0.235), recall +0.538, F1 +0.202. The engine reads
+    more text than the DLL on some large pages.
+  - Every other value lower than the DLL's is lower by less than 0.03.
+- **Windows x64, improved modes:** `accents` 21,520 / 21,520, `sizefix` 21,520 / 21,520 and `crop` 11,299 / 11,299
+  images identical to the reference engine.
+- **`crop_fallback` (EXPERIMENTAL):** 10,719 / 11,299 crops identical to the reference engine. The fallback shrinks
+  the crop with a cubic filter; the reference uses OpenCV with Intel IPP (closed source), this engine a float model
+  of it that differs by one grey level on 0.1 % of the pixel values (exact ties). On handwriting (IAM) that changes
+  the text of 17.5 % of the lines, and the reference is slightly more accurate: IAM CER 25.76 vs 25.67, SVTP word
+  accuracy 77.36 vs 77.67, IC15w 75.64 vs 75.69; IIIT5K, IC13, SVT and XFUND-ja-lines are equal. The reference
+  engine itself changes 16 / 600 texts when IPP is off, so this mode depends on the platform and stays off by
+  default.
+- **Other platforms:** the same code built by another compiler with another libm and ONNX Runtime build. Small
+  numerical differences (box coordinates and confidences in the last digits, rarely a word) are expected and accepted
+  as long as accuracy does not drop; they are measured per platform below.
+  - WebAssembly (Node, every benchmark image): see "WebAssembly accuracy" below.
+  - Linux x64 / ARM64 (QEMU): the package self-test (10 pages × 2 modes, 7 scripts) matches the Windows x64 results.
+    Linux ARM64 also ran a sample of every dataset (353 images: default, `accents`, `sizefix`, `crop`,
+    `crop_fallback`). The text differs on 7 images, all word spacing or one or two characters, in both directions.
+    On the 3-page samples, XFUND-fr moves −0.034 and XFUND-it −0.040 (token F1), OmniDocBench +0.004. A 3-page
+    sample says nothing about the whole dataset, so Linux stays RUNTIME VERIFIED.
+  - Linux x64 ran a smaller sample: 200 images, one page per dataset except OmniDocBench, `default`, `accents`,
+    `sizefix`, `crop` and `crop_fallback`. No text, line or box differs from Windows x64; 19 images differ only in
+    the last digits of a confidence. Every metric is equal.
+- **RC7 vs RC6 (Windows x64):** identical bit for bit on every image compared: default 21,520 / 21,520, `crop`
+  11,299 / 11,299, `crop_fallback` 11,299 / 11,299, `accents` and `sizefix` 2,420 / 2,420 each (120 images per
+  dataset). So every accuracy figure above holds for this release (1.0.0 = RC7).
+
+### WebAssembly accuracy
+
+The WebAssembly build (4 threads, Node) against the native Windows x64 engine on all 21,520 images of the default
+mode: 2,001 identical bit for bit; the others differ mostly in the last digits of confidences (ONNX Runtime's
+WebAssembly kernels round differently from its x64 kernels). The text differs on 855 images (4.0 %) and the line
+count on 249. Main metric per dataset (token F1, word accuracy for word crops, CER for lines; lower CER is better):
+
+| Dataset | Native | WebAssembly | Change |
+|---|---|---|---|
+| CC-OCR | 86.9863 | 86.9761 | −0.0102 |
+| CORD | 95.0008 | 95.0008 | 0 |
+| FUNSD | 92.6583 | 92.6355 | −0.0227 |
+| HierText | 78.9523 | 78.9545 | +0.0022 |
+| IAM (CER) | 32.3073 | 32.3795 | +0.0721 (worse) |
+| IC13 | 89.5567 | 89.5567 | 0 |
+| IC15w | 68.4160 | 68.3678 | −0.0481 |
+| ICDAR2015 | 72.4497 | 72.4497 | 0 |
+| IIIT5K | 91.7333 | 91.7000 | −0.0333 |
+| OmniDocBench | 94.1677 | 94.1694 | +0.0017 |
+| ROBUST | 91.9303 | 91.9329 | +0.0026 |
+| SROIE | 94.6638 | 94.6597 | −0.0041 |
+| SVT | 85.1623 | 85.1623 | 0 |
+| SVTP | 71.0078 | 71.0078 | 0 |
+| ScreenParse | 71.5156 | 71.5188 | +0.0032 |
+| TextOCR | 75.0097 | 75.0195 | +0.0099 |
+| VinText | 77.8285 | 77.7945 | −0.0340 |
+| XFUND-de | 97.8541 | 97.8588 | +0.0047 |
+| XFUND-es | 97.7502 | 97.7436 | −0.0066 |
+| XFUND-fr | 92.8306 | 92.8087 | −0.0219 |
+| XFUND-it | 96.5238 | 96.5212 | −0.0026 |
+| XFUND-ja | 98.0956 | 98.0990 | +0.0034 |
+| XFUND-ja-lines (CER) | 15.2976 | 15.2976 | 0 |
+| XFUND-pt | 96.9409 | 96.9501 | +0.0092 |
+| XFUND-zh | 98.9029 | 98.9116 | +0.0087 |
+
+- 10 datasets lower, 9 higher, 6 equal; over whole datasets no change reaches 0.1. Per language (token F1), lower: CC-OCR Arabic
+  −0.028, Spanish −0.015, Japanese −0.024, Portuguese −0.063, Russian −0.024, Vietnamese −0.017; OmniDocBench
+  traditional Chinese −0.030; ROBUST German −0.006. Higher: CC-OCR Italian +0.005, Korean +0.039; OmniDocBench
+  Chinese +0.003; ROBUST French +0.012.
+- `crop`: equal on 6 of 7 datasets (IAM CER +0.001). `crop_fallback`: IAM better (CER −0.003), IC15w word accuracy
+  −0.048, IIIT5K −0.033, the other four equal.
+- The single-thread build, `accents` and `sizefix` were run on 120 images per dataset (2,420 each). The pattern
+  is the same, 5 to 7 datasets lower and 9 to 10 higher. On these samples two groups move by more than 0.1:
+  VinText −0.11 to −0.13 and CC-OCR Arabic −0.22. The threaded default build on the same images moves exactly as
+  much, but over the whole dataset only by −0.034 and −0.028. The cause is four VinText images (one line rejected
+  just past the threshold, three one-character changes) and two Arabic images (diacritics).
+- These figures were measured with the RC6 WebAssembly build. The RC7 build of this release gives bit for bit the same
+  results: 1,000 / 1,000 default images (40 per dataset) and 2,420 / 2,420 `accents` images.
+- The browsers give bit for bit the results of Node with the same build and thread count (Chrome, Edge, Firefox, 55
+  images); the thread count changes which datasets move.
+
+## Performance (Windows x64, real hardware)
+
+Measured with RC7 on a quiet machine (2026-12-14). The sample is 250 images, 10 per dataset. Each pass runs in a
+fresh process, and the engines take turns in rotating order over 4 rounds. Figures are for the steady state.
+
+| Engine | Throughput | Median / p95 per image | CPU cycles | Peak private / working set |
+|---|---|---|---|---|
+| this engine, RC7 (C API) | 4.77 img/s | 138 / 523 ms | 1152 G | 1337 / 876 MB |
+| this engine, RC2 (C API) | 4.75 img/s | 139 / 528 ms | 1154 G | 1327 / 880 MB |
+| reference Python engine | 4.72 img/s | 140 / 525 ms | 1158 G | 1341 / 967 MB |
+| `oneocr.dll` | 3.98 img/s | 163 / 632 ms | 1339 G | 1550 / 1020 MB |
+
+- Compared round by round, this engine takes 0.83 times the DLL's time and 0.86 times its CPU cycles.
+- Its results equal the Python engine's on 250/250 images, and the DLL's on 237/250.
+- RC7 is not slower than RC2: 0.996 times the time and 0.998 times the cycles. Peak private memory overlaps across
+  rounds: median 1318 against 1310 MB, with a round-to-round range of 45 MB.
+
+Cold start, from process start to the first result on one image: `oneocr_cli.exe` 0.35 s, the Python engine 0.69 s,
+the DLL 0.95 s.
+
+Footprint (win-x64, uncompressed): `oneocr_core.dll` 0.66 MB and `oneocr_cli.exe` 1.1 MB, plus ONNX Runtime 1.27.0
+(15.4 MB).
+
+Timings in QEMU come from emulation, so they are not performance figures. There are no performance figures for Linux,
+macOS or ARM64.
+
+## Out of memory
+
+- **Windows (x64, ARM64) and WebAssembly:** an allocation that fails inside a run makes `oc_run` return NULL with an
+  error that says where (`detector run: ... bad allocation`, `line run: ... bad_alloc`). A line that fails fails the
+  whole page: never a result with lines missing. The same handle then gives the normal result again. Checked on
+  Windows x64 with a process memory limit (Job Object), on Linux x64 / ARM64 (QEMU) with an address-space limit
+  (`RLIMIT_AS`) and on WebAssembly with a capped heap: no crash and no partial page in any case.
+- **Linux:** the same code path (checked as above). With the default kernel settings (overcommit) allocations rarely
+  fail: under memory pressure the kernel's OOM killer ends a process instead, which no library can turn into an
+  error. To get errors instead, limit the process's address space (`ulimit -v`, `RLIMIT_AS`) or disable overcommit
+  (`vm.overcommit_memory=2`); a cgroup memory limit (`memory.max`, containers) also uses the OOM killer. A service
+  that must survive memory pressure should run the engine in a worker process it can restart.
+- **macOS:** UNVERIFIED (no Mac). macOS compresses and swaps memory rather than failing allocations.
+- **Models load on first use.** If one cannot be loaded then, the handle keeps failing (`a model could not be loaded
+  (out of memory?): create a new handle`): destroy it and create a new one. Checked on Windows x64, Linux x64 and Linux
+  ARM64: the new handle gives the normal result.
+- **Browser:** WebAssembly memory grows up to 4 GB and never shrinks. `oneocr.js` starts a new worker after an
+  out-of-memory error; `terminate()` frees everything.
+
+## Known limitations
+
+- Images outside 50..10000 px are refused in the default mode, as `oneocr.dll` does (`sizefix` reads them).
+- One `oc_run` at a time per handle; a handle already uses every core. Handles can be created and destroyed any
+  number of times: memory after `oc_destroy` stays flat (Windows x64: 33-38 MB private after each of 8 cycles; Linux
+  x64: 45 MB and Linux ARM64: 43-44 MB RSS after `malloc_trim`), also with 4 threads creating, running and destroying handles at once.
+- Windows ARM64 and macOS have not run anywhere: use the package's `selftest/` (and
+  `docs/ci/github-actions-runtime-check.yml`) on such a machine before relying on them.
+- macOS packages are not notarized (arm64: ad-hoc signed). The shipped ONNX Runtime needs macOS 14.0 (arm64) /
+  13.4 (Intel).
+- WebGPU is EXPERIMENTAL and slower than the CPU build; Safari is untested.

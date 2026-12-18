@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>OneOCR: model</title>
+<style>body{font:14px system-ui;margin:2em;max-width:44em} #log{white-space:pre-wrap}</style></head>
+<body>
+<h2>OneOCR: model folder</h2>
+<p>On Windows, run <code>OneOCR-Setup.exe</code> in the Windows desktop download with your own
+<code>oneocr.onemodel</code>. Alternatively, use <code>oneocr_extract.py</code> from the release page.</p>
+<p>Pick the resulting <code>model</code> folder (the one with <code>config.pb</code>, <code>manifest.json</code> and <code>resources/</code>). It is
+copied into this extension's private storage on this computer; nothing is uploaded.</p>
+<input id="pick" type="file" webkitdirectory>
+<pre id="log"></pre>
+<script type="module" src="options.js"></script>
+</body></html>

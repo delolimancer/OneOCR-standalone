@@ -1,0 +1,12 @@
+# Preserve the byte representation of sources and test images.
+* -text
+# Also protect archives made with git archive.
+model export-ignore
+models export-ignore
+extracted export-ignore
+resources export-ignore
+*.onemodel* export-ignore
+*.onnx* export-ignore
+config.pb export-ignore
+oneocr.dll export-ignore
+.oneocr-setup-* export-ignore

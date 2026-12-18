@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OneOCR standalone — WebAssembly</title>
+<style>
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 16px; color: #1d1d1f; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  .row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  #status { color: #555; white-space: pre-wrap; }
+  #view { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; margin-top: 12px; }
+  canvas { max-width: 100%; border: 1px solid #ccc; }
+  #lines { font-family: ui-monospace, monospace; white-space: pre-wrap; border: 1px solid #ccc; padding: 8px;
+           max-height: 80vh; overflow: auto; }
+  button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+<h1>OneOCR standalone — WebAssembly (CPU)</h1>
+<p>On Windows, open <code>OneOCR-Setup.exe</code> in the Windows desktop package and select your own
+<code>oneocr.onemodel</code>. Alternatively, run <code>python oneocr_extract.py</code>.
+Pick the resulting <code>model</code> folder below.</p>
+<div class="row">
+  <label>1. Model folder (made from your own <code>oneocr.onemodel</code>): <input id="model" type="file" webkitdirectory></label>
+  <label>Threads: <input id="threads" type="number" min="1" max="32" style="width:4em"></label>
+</div>
+<div class="row">
+  <span>Improved modes (off by default):</span>
+  <label><input id="m_accents" type="checkbox"> Latin accents</label>
+  <label>images &lt;50 / &gt;10000 px: <select id="m_sizefix"><option value="0">reject (DLL)</option>
+    <option value="1">scale up to 50 (scale50)</option><option value="pad50">pad up to 50 (pad50)</option>
+    <option value="asis">as is (asis)</option></select></label>
+  <label><input id="m_crop" type="checkbox"> image is one cropped line (crop)</label>
+</div>
+<div class="row">
+  <label>2. Image: <input id="image" type="file" accept="image/*" disabled></label>
+</div>
+<div id="status">The model is read in this browser only; nothing is uploaded.</div>
+<div id="view"><canvas id="canvas"></canvas><div id="lines"></div></div>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const status = (s) => { $("status").textContent = s; };
+if (!crossOriginIsolated) status("This page is not cross-origin isolated (no COOP / COEP headers), so the " +
+  "single-thread build runs (about 3x slower). Serve it with those headers (e.g. web/serve.py) for the multi-thread build.");
+$("threads").value = Math.min(8, navigator.hardwareConcurrency || 4);
+const worker = new Worker("worker.js", { type: "module" });
+let nextId = 1, img = null;
+const params = new URLSearchParams(location.search);
+window.oneocr = { loaded: null, result: null, error: null };  // last state, for automated checks
+// improved modes: the page's controls, or ?accents=1&sizefix=pad50&crop=1&crop_fallback=0.5 (automated checks)
+for (const [k, id] of [["accents", "m_accents"], ["crop", "m_crop"]])
+  if (params.get(k)) $(id).checked = params.get(k) !== "0";
+if (params.get("sizefix")) {
+  const s = $("m_sizefix"), v = params.get("sizefix");
+  if (![...s.options].some((o) => o.value === v)) s.add(new Option(v, v));
+  s.value = v;
+}
+function modes() {
+  const m = { accents: $("m_accents").checked ? "1" : "0", sizefix: $("m_sizefix").value,
+              crop: $("m_crop").checked ? "1" : "0" };
+  if (params.get("crop_fallback")) m.crop_fallback = params.get("crop_fallback");
+  return m;
+}
+for (const id of ["m_accents", "m_sizefix", "m_crop"])
+  $(id).onchange = () => worker.postMessage({ type: "modes", id: nextId++, modes: modes() });
+worker.onmessage = (ev) => {
+  const m = ev.data;
+  if (m.type === "loaded") {
+    window.oneocr.loaded = m;
+    status(`${m.version}\nModel ${m.mb.toFixed(1)} MB; module ${m.ms.module.toFixed(0)} ms, files ` +
+           `${m.ms.files.toFixed(0)} ms, engine ${m.ms.create.toFixed(0)} ms. Choose an image.`);
+    $("image").disabled = false;
+  } else if (m.type === "result") {
+    window.oneocr.result = m;
+    status(`OCR ${m.ms.toFixed(0)} ms (the first runs are slower: a session per script is created). ` +
+           `${m.result.lines.length} lines, page angle ${m.result.angle}.` +
+           (m.result.fallback ? ` Fallback lines: ${m.result.fallback}.` : ""));
+    draw(m.result);
+  } else if (m.type === "modes") {
+    window.oneocr.modes = modes();
+  } else if (m.type === "error") {
+    window.oneocr.error = m.message;
+    status("Error: " + m.message);
+  }
+};
+$("model").onchange = () => {
+  const files = [...$("model").files];
+  if (!files.some((f) => f.webkitRelativePath.endsWith("/manifest.json"))) {
+    status("This folder has no manifest.json: choose the model folder made from your oneocr.onemodel.");
+    return;
+  }
+  status(`Loading ${files.length} model files...`);
+  worker.postMessage({ type: "load", files, threads: +$("threads").value, modes: modes() });
+};
+async function runBytes(bytes) {
+  img = await createImageBitmap(new Blob([bytes]), { imageOrientation: "from-image" });
+  status("Running OCR...");
+  worker.postMessage({ type: "run", id: nextId++, bytes }, [bytes]);
+}
+$("image").onchange = async () => {
+  const f = $("image").files[0];
+  if (f) runBytes(await f.arrayBuffer());
+};
+function draw(res) {
+  const c = $("canvas"), g = c.getContext("2d");
+  c.width = img.width; c.height = img.height;
+  g.drawImage(img, 0, 0);
+  g.lineWidth = Math.max(1, img.width / 800);
+  const text = [];
+  for (const l of res.lines) {
+    g.strokeStyle = "#d0021b";
+    g.beginPath();
+    l.box.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.closePath();
+    g.stroke();
+    text.push(l.text);
+  }
+  $("lines").textContent = text.join("\n");
+}
+</script>
+</body>
+</html>
