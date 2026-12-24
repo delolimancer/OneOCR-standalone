@@ -22,12 +22,12 @@ struct DetStats {  // branches of the Python code the core does not take (expect
 };
 
 // OneOCR.detector_size
-static void detector_size(int w, int h, int& Wi, int& Hi) {
+static void detector_size(int w, int h, int& Wi, int& Hi, double more = 1.0) {
     auto tgt = [](int v, int cap) {
         float f = (float)v * 1.5f;
         return std::min((int)((double)f + 1e-6), cap);
     };
-    int st = tgt(std::min(w, h), 768), lt = tgt(std::max(w, h), 1152);
+    int st = tgt(std::min(w, h), (int)(768 * more)), lt = tgt(std::max(w, h), (int)(1152 * more));
     i64 shrt, lng;
     if (h >= w)
         shrt = w, lng = h;
@@ -442,28 +442,58 @@ static void rebuild_line(Line& L, int W, int H) {
     }
 }
 
-struct DetOut {  // one detector output
-    std::vector<float> v;
-    std::vector<i64> shape;
-};
-
 // OneOCR.detect + regions_from_outputs: the page's line regions (owned by `pool`), or false on an error
 static bool detect_lines(Core& C, const u8* rgb, int W, int H, std::vector<std::unique_ptr<Line>>& pool,
-                         std::vector<Line*>& lines, DetStats& st) {
+                         std::vector<Line*>& lines, DetStats& st, double more = 1.0) {
     const Model& M = C.M;
     int Wi, Hi;
-    detector_size(W, H, Wi, Hi);
-    std::vector<float> x((size_t)3 * Wi * Hi);
+    detector_size(W, H, Wi, Hi, more);
+    {
+        std::lock_guard<std::mutex> lk(C.mx);
+        if (C.det_sid == -2) {
+            const std::string* dp = M.find({"Detector"});
+            std::basic_string<ortchar> p = dp ? ort_path_of(*dp) : std::basic_string<ortchar>();
+            C.det_sid = -1;
+            if (dp && !(g_webgpu.load() >> kRoleDet & 1)) {
+                std::string file;
+                if (read_file(*dp, file)) file = det_graph(file, C.det_graph);
+                if (C.det_graph.on) C.det_sid = ort_session(p.c_str(), C.det_threads, kRoleDet, &file);
+            }
+            if (C.det_sid < 0) C.det_graph.on = false, C.det_sid = dp ? ort_session(p.c_str(), C.det_threads, kRoleDet) : -1;
+            for (int k = 0; C.det_sid >= 0; k++) {
+                const char* nm = on_ort_name(C.det_sid, 1, k);
+                if (!nm) break;
+                C.det_names.push_back(nm);
+            }
+        }
+    }
+    if (C.det_sid < 0) return C.err = std::string("detector: ") + on_ort_error(), false;
+    // the resized page: as floats (planes R, G, B), or as the 8-bit numbers of det_quant
+    const DetGraph& G = C.det_graph;
+    const size_t npix = (size_t)3 * Wi * Hi;
+    std::unique_ptr<float[]> x;
+    std::unique_ptr<u8[]> q;
+    const int nth = std::min(8, C.threads), ROWS = 64, nb = (Hi + ROWS - 1) / ROWS;
+    if (G.on) q.reset(new u8[npix]);
+    auto quant = [&] {  // x -> q
+        if (!G.on) return;
+        par_for(nb, nth, nullptr, [&](int k) { det_quant(G, x.get() + (size_t)k * ROWS * Wi, Hi, k * ROWS, std::min(ROWS, Hi - k * ROWS), Wi, Hi, q.get()); });
+        x.reset();
+    };
     if ((double)Wi * (double)Hi / (double)((i64)W * H) <= 0.04) {
-        if (!cv_resize_area_planar(rgb, W, H, Wi, Hi, x.data())) {
+        x.reset(new float[npix]);
+        if (!cv_resize_area_planar(rgb, W, H, Wi, Hi, x.get())) {
             st.fallback++;  // (OpenCV's area resize with a growing side: not ported)
             return C.err = "INTER_AREA resize growing a side", false;
         }
+        quant();
     } else if (W == 2 * Wi && H == 2 * Hi) {  // resize_planar: the exact 2x shrink comes channels last
-        std::vector<float> t((size_t)3 * Wi * Hi);
+        x.reset(new float[npix]);
+        std::vector<float> t(npix);
         on_half(rgb, 1, H, W, 3, t.data());
         for (i64 p = 0; p < (i64)Wi * Hi; p++)
             for (int c = 0; c < 3; c++) x[(size_t)(c * (i64)Wi * Hi + p)] = t[(size_t)(p * 3 + c)];
+        quant();
     } else {
         std::vector<i64> xo, yo;
         std::vector<float> xa0, xa1, yb0, yb1;
@@ -475,50 +505,53 @@ static bool detect_lines(Core& C, const u8* rgb, int W, int H, std::vector<std::
             ya[i] = std::min<i64>(std::max<i64>(yo[i], 0), H - 1);
             yb[i] = std::min<i64>(std::max<i64>(yo[i] + 1, 0), H - 1);
         }
-        if (on_resize2(rgb, 1, H, W, 3, x.data(), Hi, Wi, xo.data(), x1.data(), xa0.data(), xa1.data(), ya.data(),
-                       yb.data(), yb0.data(), yb1.data(), 1, std::min(8, C.threads)) != 0)
-            return C.err = "resize failed", false;
+        auto rows = [&](float* o, int a, int n, int th) {
+            return on_resize2(rgb, 1, H, W, 3, o, n, Wi, xo.data(), x1.data(), xa0.data(), xa1.data(), ya.data() + a, yb.data() + a, yb0.data() + a, yb1.data() + a, 1, th) == 0;
+        };
+        std::atomic<bool> bad(false);
+        if (G.on) {  // (a band of rows at a time: no page of floats)
+            par_for(nb, nth, nullptr, [&](int k) {
+                const int a = k * ROWS, n = std::min(ROWS, Hi - a);
+                std::unique_ptr<float[]> t(new float[(size_t)3 * n * Wi]);
+                if (!rows(t.get(), a, n, 1)) bad = true;
+                else det_quant(G, t.get(), n, a, n, Wi, Hi, q.get());
+            });
+        } else {
+            x.reset(new float[npix]);
+            bad = !rows(x.get(), 0, Hi, nth);
+        }
+        if (bad) return C.err = "resize failed", false;
     }
     // _detect_native
+    float info[3] = {(float)Hi, (float)Wi, 1.f};
+    std::vector<OrtOutT> vals;  // (ONNX Runtime's own buffers)
     {
-        std::lock_guard<std::mutex> lk(C.mx);
-        if (C.det_sid == -2) {
-            const std::string* dp = M.find({"Detector"});
-            std::basic_string<ortchar> p = dp ? ort_path_of(*dp) : std::basic_string<ortchar>();
-            C.det_sid = dp ? ort_session(p.c_str(), C.det_threads, kRoleDet) : -1;
-            for (int k = 0; C.det_sid >= 0; k++) {
-                const char* nm = on_ort_name(C.det_sid, 1, k);
-                if (!nm) break;
-                C.det_names.push_back(nm);
+        std::vector<OrtIn> ins = {{"data", x.get(), npix * 4, {1, 3, Hi, Wi}, 1}, {"im_info", info, sizeof info, {1, 3}, 1}};
+        std::vector<i64> twice((size_t)std::max(Wi, Hi));
+        for (size_t i = 0; i < twice.size(); i++) twice[i] = (i64)(i / 2);
+        if (G.on) {
+            ins[0] = {"data", q.get(), npix, {1, 12, Hi / 2, Wi / 2}, 2};
+            for (int k = 0; k < 3; k++) {
+                const i64 h = Hi >> (4 - k), w = Wi >> (4 - k);
+                ins.push_back({G.up_y[(size_t)k].c_str(), twice.data(), (size_t)h * 8, {h}, 7});
+                ins.push_back({G.up_x[(size_t)k].c_str(), twice.data(), (size_t)w * 8, {w}, 7});
             }
         }
+        OrtSess* S = ort_sess(C.det_sid);
+        bool ok = false;
+        on_ort_phase(1);
+        try {
+            ok = S && ort_run(S, ins, vals, -2);
+        } catch (...) {
+            ok = false;
+        }
+        on_ort_phase(0);
+        if (!ok) return C.err = std::string("detector run: ") + on_ort_error(), false;
     }
-    if (C.det_sid < 0) return C.err = std::string("detector: ") + on_ort_error(), false;
-    float info[3] = {(float)Hi, (float)Wi, 1.f};
-    const char* names[2] = {"data", "im_info"};
-    const float* data[2] = {x.data(), info};
-    i64 shapes[6] = {1, 3, Hi, Wi, 1, 3};
-    int nd[2] = {4, 2};
-    i64 cap = (i64)4 * Hi * Wi + 4096;
-    std::vector<float> out((size_t)cap);
-    std::vector<i64> dims(9 * C.det_names.size(), 0);
-    on_ort_phase(1);
-    i64 nout = on_ort_run(C.det_sid, 2, names, data, shapes, nd, out.data(), cap, dims.data());
-    on_ort_phase(0);
-    if (nout < 0) return C.err = std::string("detector run: ") + on_ort_error(), false;
-    std::map<std::string, DetOut> outs;
-    i64 at = 0;
-    for (size_t k = 0; k < C.det_names.size(); k++) {
-        DetOut& o = outs[C.det_names[k]];
-        i64 n = 1;
-        for (i64 d = 0; d < dims[9 * k]; d++) o.shape.push_back(dims[9 * k + 1 + d]), n *= dims[9 * k + 1 + d];
-        o.v.assign(out.begin() + at, out.begin() + at + n);
-        at += n;
-    }
-    x.clear();
-    x.shrink_to_fit();
-    out.clear();
-    out.shrink_to_fit();
+    std::map<std::string, const OrtOutT*> outs;
+    for (size_t k = 0; k < C.det_names.size() && k < vals.size(); k++) outs[C.det_names[k]] = &vals[k];
+    x.reset();
+    q.reset();
     // regions_from_outputs
     double sx = (double)Wi / W, sy = (double)Hi / H;
     float fsx = (float)sx, fsy = (float)sy;
@@ -533,16 +566,16 @@ static bool detect_lines(Core& C, const u8* rgb, int W, int H, std::vector<std::
             std::snprintf(k2, sizeof k2, "bbox_deltas_%s_fpn%d", dn, lvl);
             std::snprintf(k3, sizeof k3, "link_scores_%s_fpn%d", dn, lvl);
             auto i1 = outs.find(k1), i2 = outs.find(k2), i3 = outs.find(k3);
-            if (i1 == outs.end() || i2 == outs.end() || i3 == outs.end() || i1->second.shape.size() != 4 ||
-                i2->second.shape.size() != 4 || i3->second.shape.size() != 4)
+            if (i1 == outs.end() || i2 == outs.end() || i3 == outs.end() || i1->second->shape.size() != 4 ||
+                i2->second->shape.size() != 4 || i3->second->shape.size() != 4)
                 return C.err = "detector outputs", false;
-            int h = (int)i1->second.shape[2], w = (int)i1->second.shape[3];
-            if (i3->second.shape[1] != 8 || i3->second.shape[2] != h || i3->second.shape[3] != w ||
-                i2->second.shape[1] < 8 || i2->second.shape[2] != h || i2->second.shape[3] != w)
+            int h = (int)i1->second->shape[2], w = (int)i1->second->shape[3];
+            if (i3->second->shape[1] != 8 || i3->second->shape[2] != h || i3->second->shape[3] != w ||
+                i2->second->shape[1] < 8 || i2->second->shape[2] != h || i2->second->shape[3] != w)
                 return C.err = "detector output shapes", false;
-            const float* sc = i1->second.v.data();
-            const float* dl = i2->second.v.data();
-            const float* lk = i3->second.v.data();
+            const float* sc = i1->second->p;
+            const float* dl = i2->second->p;
+            const float* lk = i3->second->p;
             i64 hw = (i64)h * w;
             std::vector<i64> cells((size_t)hw), starts((size_t)hw + 1);
             int nc = on_components(sc, lk, h, w, (float)M.det_score, (float)M.det_link, cells.data(), starts.data());
@@ -613,5 +646,58 @@ static bool detect_lines(Core& C, const u8* rgb, int W, int H, std::vector<std::
     std::vector<Line*> kept = line_nms(cands, M.line_thr, M.line_iou, M.line_cover, M.det_split, cache, st);
     lines = merge_lines(kept, cache, st);
     for (Line* l : lines) rebuild_line(*l, W, H);
+    return true;
+}
+
+// Small text (improved mode ONEOCR_SMALLTEXT=1, off by default; research/program2/README.md): the detector sees every page
+// at 768 x 1152 px or less, a 300 dpi scan at about a third of its size, its letters 10 px high: lines come out broken, cut
+// short or not at all. When the page's text is under 13 px there (median line height), it is detected once more with an
+// input as much larger (up to 2 times each way, and never above the image's own size) as makes it 24 px high; those lines
+// are the page's. PaddleOCR detects such pages at their own size. Text of 13 to 16 px gains nothing on average; nor does
+// Chinese, Japanese or Korean text of 10 px and more, whose characters fill the line's height (of a Latin line that high
+// the small letters are half of it): a few lines are classified to tell.
+static const double SMALL_LOW = 13, SMALL_CJK = 10, SMALL_WANT = 24, SMALL_MORE = 2;
+static bool mostly_cjk(Core& C, const u8* rgb, int W, int H, std::vector<Line*> ls) {
+    NEng* E = eng_get(C.eng);
+    if (!E) return false;
+    auto len = [](const Line* l) { return l->h > 0 ? l->area / l->h : 0.0; };
+    std::stable_sort(ls.begin(), ls.end(), [&](const Line* a, const Line* b) { return len(a) > len(b); });
+    const int half = ((int)ls.size() + 1) / 2, n = std::min(half, 9);  // of the longer half, spread evenly
+    NPage pg;
+    pg.E = E, pg.rgb = rgb, pg.H = H, pg.W = W;
+    std::vector<int> order, cjk((size_t)n, 0), some((size_t)n, 0);
+    for (int i = 0; i < n; i++) order.push_back(i);
+    par_for(n, C.threads, order.data(), [&](int i) {
+        const Line& r = *ls[(size_t)(i * half / n)];
+        NLine L;
+        L.n = r.n, L.m = r.m(), L.x0 = (int)r.x0, L.y0 = (int)r.y0, L.x1 = (int)r.x1, L.y1 = (int)r.y1, L.up = r.up, L.lo = r.lo;
+        try {
+            if ((L.n < 2 ? n_rectify_rect(pg, L) : n_rectify_poly(pg, L)) <= 0 || n_classify(*E, L) < 0) return;
+        } catch (...) {
+            return;  // (the page itself reports what fails)
+        }
+        some[(size_t)i] = L.script > 0, cjk[(size_t)i] = L.script == 1;
+    });
+    return 2 * std::accumulate(cjk.begin(), cjk.end(), 0) > std::accumulate(some.begin(), some.end(), 0);
+}
+static bool detect_page(Core& C, const u8* rgb, int W, int H, std::vector<std::unique_ptr<Line>>& pool,
+                        std::vector<Line*>& lines, DetStats& st) {
+    if (!detect_lines(C, rgb, W, H, pool, lines, st)) return false;
+    if (!C.mode.small_text || lines.empty()) return true;
+    int Wi, Hi, Wm, Hm;
+    detector_size(W, H, Wi, Hi);
+    std::vector<double> h;
+    for (const Line* l : lines) h.push_back(l->h * Wi / W);
+    std::nth_element(h.begin(), h.begin() + h.size() / 2, h.end());
+    const double med = h[h.size() / 2];
+    if (med >= SMALL_LOW) return true;
+    const double k = std::min({SMALL_MORE, (double)W / Wi, SMALL_WANT / med});
+    if (k < 1.15) return true;
+    detector_size(W, H, Wm, Hm, k);
+    if (Wm <= Wi || (med >= SMALL_CJK && mostly_cjk(C, rgb, W, H, lines))) return true;
+    std::vector<std::unique_ptr<Line>> p2;
+    std::vector<Line*> l2;
+    if (!detect_lines(C, rgb, W, H, p2, l2, st, k)) return false;
+    pool.swap(p2), lines.swap(l2);
     return true;
 }

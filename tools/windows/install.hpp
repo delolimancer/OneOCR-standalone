@@ -13,7 +13,8 @@ struct Handle {
 };
 
 inline void checkPackage(const Path& root) {
-    for (const auto& f : {L"bin/oneocr_cli.exe", L"bin/onnxruntime.dll", L"selftest/images/en_small_line.png"})
+    for (const auto& f : {L"bin/oneocr_cli.exe", L"bin/onnxruntime.dll", L"selftest/images/en_small_line.png",
+                          L"wordlists/lexicon.oolx", L"wordlists/wordseq.oolx"})
         require(fs::is_regular_file(root / f), Error::Package);
 }
 
@@ -27,7 +28,7 @@ inline Text recognize(const Path& root, const Path& model, const Path& image, bo
         require(path.native().find(L'"') == Text::npos, Error::Input);
         return L"\"" + path.native() + L"\"";
     };
-    Text cmd = arg(exe) + (test ? L" --text " : L" --text --sizefix ") + arg(model) + L" " + arg(image);
+    Text cmd = arg(exe) + (test ? L" --text " : L" --text --best ") + arg(model) + L" " + arg(image);
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     Handle reader, writer;
     require(CreatePipe(&reader.h, &writer.h, &sa, 0) != 0, fail);

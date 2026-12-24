@@ -22,9 +22,9 @@ a complete HTML example. Include all files below from your chosen package in a s
 
 | Package | Files |
 |---|---|
-| Both | `sdk.js`, `oneocr.js`, `worker.js` and optional `sdk.d.ts`, `oneocr.d.ts` |
-| `oneocr-1.0.0-nomodel-wasm.zip` | `oneocr.mjs`, `oneocr.wasm`, `oneocr_st.mjs`, `oneocr_st.wasm` |
-| `oneocr-1.0.0-nomodel-webgpu.zip` | `oneocr_gpu.mjs`, `oneocr_gpu.wasm` |
+| Both | `sdk.js`, `oneocr.js`, `worker.js`, `wordlists/` and optional `sdk.d.ts`, `oneocr.d.ts` |
+| `oneocr-1.1.0-nomodel-wasm.zip` | `oneocr.mjs`, `oneocr.wasm`, `oneocr_st.mjs`, `oneocr_st.wasm` |
+| `oneocr-1.1.0-nomodel-webgpu.zip` | `oneocr_gpu.mjs`, `oneocr_gpu.wasm` |
 
 ```js
 import { createOCR } from "./sdk.js";
@@ -36,6 +36,9 @@ try {
   ocr.terminate();
 }
 ```
+
+For the best accuracy pass `{ modes: { best: "1" } }` as the second argument of `createOCR`. The SDK then loads the two
+word lists (14.5 MB) from `wordlists/` next to `sdk.js`. The default mode does not need them.
 
 `folderInput` is an `<input type="file" webkitdirectory multiple>` and `imageInput` selects a local image.
 To read multiple pages, reuse the instance and terminate it after the last page.
@@ -63,9 +66,12 @@ The lower-level examples below use the CPU package. The GPU entry point in `sdk.
 import { OneOCR } from "./oneocr.js";
 const ocr = await OneOCR.create({ files: input.files });   // engine "auto": threaded build, or single-thread
 const result = await ocr.run(blob);                          // {angle, lines: [{text, box, words}]}
-await ocr.setModes({ accents: "1" });                        // improved modes, off by default
+await ocr.setModes({ accents: "1" });                        // improved modes, off by default (*)
 ocr.terminate();                                             // frees the worker and all of its memory
 ```
+
+(*) `best` and `lexicon` also need `lexicon.oolx` and `wordseq.oolx` among the files given to `OneOCR.create`, as
+`{ rel: "lexicon.oolx", data: blob }`. `createOCR` in `sdk.js` adds them for you when you ask for the mode.
 
 - **Cancel:** `run(image, { signal })` with an `AbortController`; aborting rejects with an `AbortError`. A run cannot
   be stopped inside WebAssembly, so the worker is terminated and the next call starts a new one (the model is read
@@ -99,4 +105,4 @@ In the full source tree run `python tools/web/build_extension.py`. This assemble
 using the bundled WebAssembly CPU archive and needs only the Python standard library.
 Enable developer mode in Chrome or Edge, click **Load unpacked**, then select that output folder.
 Import the model folder once in the options page. It stays in the extension's origin-private file system.
-Use the popup or the context menu of an image to run recognition.
+Use the popup or the context menu of an image to run recognition. Tick **Best accuracy** in the popup for the slower, more accurate mode.

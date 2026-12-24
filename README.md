@@ -8,7 +8,7 @@ The port replaces `oneocr.dll` with C++ code that detects text, recognizes lines
 
 **You supply `oneocr.onemodel`.** Extract it once with the included tool and reuse the same `model/` folder on all eight targets. Microsoft’s model and original DLL are excluded from the downloads.
 
-[Download an SDK](#downloads) · [Quick start](#quick-start) · [Integration](#embed-in-an-app) · [Other OCR engines](#oneocr-vs-other-ocr-engines) · [Release benchmarks](BENCHMARKS.md) · [Build from source](BUILD.md)
+[Download an SDK](#downloads) · [Quick start](#quick-start) · [Integration](#embed-in-an-app) · [Best accuracy](#best-accuracy-mode) · [Other OCR engines](#oneocr-vs-other-ocr-engines) · [Release benchmarks](BENCHMARKS.md) · [Build from source](BUILD.md)
 
 ## Performance against Microsoft OneOCR
 
@@ -25,18 +25,34 @@ These are warm runs on an Intel Core i5-12400F, with 10 images from each of 25 d
 
 **How closely does it match the DLL?** In a separate test on 20,160 images, the two implementations returned identical text, geometry, styles and confidence values on 19,568 images. Both rejected 29 inputs. The remaining 563 results differed, mostly on large pages. [See results by dataset, accuracy scores and browser timings](BENCHMARKS.md).
 
+## Best accuracy mode
+
+New in 1.1.0. **`--best` reads doubtful text again and usually gets it right.** It uses the same model file as the default mode, plus two word lists that come with the SDK. Nothing was trained.
+
+| Sample | Default | `--best` | Best other engine | Its score |
+| --- | ---: | ---: | --- | ---: |
+| IAM · 150 handwritten lines | 71.27 | **92.22** | PaddleOCR v6 small | 88.36 |
+| SVTP · 150 words at an angle | 73.33 | **94.00** | PP-OCRv6 medium recognizer | 90.67 |
+| XFUND-ja · 300 Japanese lines | 85.89 | **97.88** | Hayai, Japanese only | 96.41 |
+| XFUND-fr · 25 French forms | 91.50 | **95.22** | PaddleOCR GPU | 94.60 |
+| OmniDocBench · 60 documents | 96.27 | 97.07 | PaddleOCR GPU | **97.29** |
+
+Bold marks the higher score. The first three rows used `--crop --best`. Across 20 samples, `--best` was clearly ahead of the best other engine on **11** (95% interval above zero). The other **9** were too close to call. On three of those the other engine scored slightly higher: OmniDocBench, ScreenParse and IIIT5K. [All 25 datasets, method and limits](BENCHMARKS.md#best-accuracy-mode).
+
+**What it costs.** A page took 385 ms instead of 301 ms on the test PC, about 28% longer. A cropped word took 14 ms instead of 6 ms.
+
+```sh
+./oneocr --best --text model page.png          # a page or photo
+./oneocr --crop --best --text model word.png   # one word or line, already cropped
+```
+
+The mode is off by default, because the default mode follows Microsoft's DLL.
+
 ## OneOCR vs other OCR engines
 
-OneOCR performed especially well on Vietnamese signs and text in photographs. **Handwriting, blur and perspective** were harder. Across 18 page and scene-text datasets, the 95% confidence intervals favored OneOCR on **8**, favored the other engine on **3** and were inconclusive on **7**. The comparison engine varied by dataset.
+This section covers the **default mode**. OneOCR performed especially well on Vietnamese signs and text in photographs. **Handwriting, blur and perspective** were harder, which is what `--best` improves. Across 18 page and scene-text datasets, the 95% confidence intervals favored OneOCR on **8**, favored the other engine on **3** and were inconclusive on **7**. The comparison engine varied by dataset.
 
-| Sample | OneOCR on CPU | Other engine | Metric |
-| --- | ---: | --- | --- |
-| VinText · 40 Vietnamese images | **78.02** | EasyOCR 47.96 | Token F1 |
-| TextOCR · 60 photographs | **77.79** | PaddleOCR GPU 68.28 | Token F1 |
-| XFUND-fr · 25 French forms | 91.50 | PaddleOCR GPU **94.60** | Token F1 |
-| IAM · 150 handwritten lines | 71.27 | PaddleOCR v6 small **88.36** | 100 − character error rate |
-
-**Which version?** The December 9, 2026 study used the earlier Python implementation with C++ acceleration. We checked its saved default results against v1.0.0 on all 2,075 inputs. The two builds returned identical line and word records on 2,038 images and rejected the same 37 inputs outside the size limits. The [release timings](#performance-against-microsoft-oneocr) above come from a separate test of the C++ port.
+**Which version?** The December 9, 2026 study used the earlier Python implementation with C++ acceleration. We checked its saved default results against v1.0.0 on all 2,075 inputs. The two builds returned identical line and word records on 2,038 images and rejected the same 37 inputs outside the size limits. The default mode of v1.1.0 returned the same results as v1.0.0 on every image we compared. The [release timings](#performance-against-microsoft-oneocr) above come from a separate test of the C++ port.
 
 <details>
 <summary><strong>Pages and scene text</strong> · 18 datasets with paired confidence intervals</summary>
@@ -93,9 +109,9 @@ An earlier prototype recovered 4,300 of 4,807 accented tokens on 570 held-out pa
 </details>
 
 <details>
-<summary><strong>Cropped words and lines</strong> · 7 datasets with <code>--crop</code> and low-confidence retry</summary>
+<summary><strong>Cropped words and lines</strong> · 7 datasets with <code>--crop</code>, before <code>--best</code> existed</summary>
 
-A page detector can miss or split tightly cropped text. If your app already isolates a word or line, try `--crop` to skip detection. On 300 Japanese lines this reduced character error rate from **14.11% to 5.01%**. The optional `--crop --crop-fallback 0.5` retry helped on blurry IC15w words but hurt on SVT.
+A page detector can miss or split tightly cropped text. If your app already isolates a word or line, use `--crop --best`, which scores higher than everything in this table ([results](BENCHMARKS.md#best-accuracy-mode)). Plain `--crop` only skips detection. On 300 Japanese lines this reduced character error rate from **14.11% to 5.01%**. The optional `--crop --crop-fallback 0.5` retry helped on blurry IC15w words but hurt on SVT.
 
 The first five rows show word accuracy. The last two show **100 − character error rate**. Higher is better in both cases. The optional columns use the release tests on the same image IDs. The default pipeline received resized and padded word images, while crop mode used the originals.
 
@@ -158,14 +174,14 @@ DeepSeek-OCR-2, Unlimited-OCR and the official PaddleOCR-VL pipeline exceeded th
 
 | Platform | Download | Test coverage |
 | --- | --- | --- |
-| Windows | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-x64.zip) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-win-arm64.zip) | x64 tested on hardware. ARM64 cross-built only. |
-| Linux | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-x64.tar.gz) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-linux-arm64.tar.gz) | Both architectures tested under QEMU. |
-| macOS | [Intel](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-x64.tar.gz) · [Apple silicon](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-macos-arm64.tar.gz) | Both cross-built. Runtime testing still needed. |
-| Browser | [WebAssembly](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-wasm.zip) · [WebGPU](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.0.0/oneocr-1.0.0-nomodel-webgpu.zip) | CPU recommended. WebGPU requires JSPI and is experimental. |
+| Windows | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-win-x64.zip) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-win-arm64.zip) | x64 tested on hardware. ARM64 cross-built only. |
+| Linux | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-linux-x64.tar.gz) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-linux-arm64.tar.gz) | Both architectures tested under QEMU. |
+| macOS | [Intel](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-macos-x64.tar.gz) · [Apple silicon](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-macos-arm64.tar.gz) | Both cross-built. Runtime testing still needed. |
+| Browser | [WebAssembly](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-wasm.zip) · [WebGPU](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-webgpu.zip) | CPU recommended. WebGPU requires JSPI and is experimental. |
 
 [All releases](https://github.com/delolimancer/OneOCR-standalone/releases) · [Source code with all eight SDKs](https://github.com/delolimancer/OneOCR-standalone/archive/refs/heads/main.zip) · [SHA-256 checksums](SHA256SUMS) · [Platform requirements](SUPPORT.md)
 
-Each archive in [`packages/`](packages/) matches its v1.0.0 release download. Extract the entire archive for your target before running the examples.
+Each archive in [`packages/`](packages/) matches its v1.1.0 release download. Extract the entire archive for your target before running the examples.
 
 ## Quick start
 
@@ -217,12 +233,14 @@ oneocr::Engine ocr(modelDir, ortPath);
 std::string json = ocr.run(rgb, width, height, strideBytes);
 ```
 
+Call `ocr.set_mode("best", "1")` before the first image for the best accuracy. In Python, pass `best=True`.
+
 **Web** — Both browser SDKs expose the same JavaScript API. Use a directory picker for the model and a file input for the image.
 
 ```js
 import { createOCR } from "./oneocr/sdk.js";
 
-const ocr = await createOCR(folderInput.files);
+const ocr = await createOCR(folderInput.files);   // or createOCR(files, { modes: { best: "1" } })
 try {
   const { lines } = await ocr.run(imageInput.files[0]);
   console.log(lines.map(line => line.text).join("\n"));
@@ -239,15 +257,20 @@ Default mode follows Microsoft OneOCR’s behavior. Enable these options when th
 
 | Input | CLI option | What changes |
 | --- | --- | --- |
+| Anything, when accuracy matters most | `--best` | Turns on the next four: `--accents`, `--lexicon`, `--smalltext` and `--sizefix`. |
+| Latin text with doubtful words, handwriting | `--lexicon` | Reads doubtful lines with several of the model's own recognizers and settles them with word lists. |
+| Pages with very small text | `--smalltext` | Finds the text again on an enlarged page. |
 | Latin text with missing diacritics | `--accents` | Rechecks lines for dropped accents. |
 | Images outside the 50–10,000 px range | `--sizefix` | Adapts the input and maps boxes back to the original image. |
-| A single cropped word or line | `--crop` | Skips page detection and runs the recognizer directly. |
-| Low-confidence crops | `--crop --crop-fallback 0.5` | Retries recognition below 0.5 confidence. Experimental. |
+| A single cropped word or line | `--crop`, best with `--best` | Skips page detection and runs the recognizer directly. |
+| Low-confidence crops | `--crop --crop-fallback 0.5` | Retries recognition below 0.5 confidence. Experimental. `--crop --best` is more accurate. |
 
-[Mode benchmarks](BENCHMARKS.md#optional-modes) · [CLI and self-tests](QUICKSTART.md) · [Native API notes](docs/NATIVE.md) · [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
+[Mode benchmarks](BENCHMARKS.md#other-optional-modes) · [CLI and self-tests](QUICKSTART.md) · [Native API notes](docs/NATIVE.md) · [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
 This independent project is unaffiliated with Microsoft. The [MIT license](LICENSE) covers the project’s own code and documentation. Microsoft retains the rights to its model and `oneocr.dll`. Keep the original file and extracted resources local.
+
+The [word lists](wordlists/README.md) used by `--best` keep their own licenses: CC BY-SA 4.0 (wordfreq) and ODC-BY 1.0 (FineWeb).
 
 See [third-party notices](THIRD_PARTY_NOTICES.md) for ONNX Runtime and the other bundled components.

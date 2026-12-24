@@ -37,7 +37,8 @@ export class OneOCR {
   //          [{rel: "manifest.json", data: ArrayBuffer | Blob}, ...]
   //   threads: the engine's threads (0: the browser's hardwareConcurrency); "st" always uses 1
   //   modes: improved modes, all off by default (default = oneocr.dll's results):
-  //          {accents: "1", sizefix: "1" | "asis" | "scaleN" | "padN", crop: "1", crop_fallback: "0.5"}
+  //          {best: "1"} (= the next four), {accents: "1", lexicon: "1" (needs lexicon.oolx in the model folder, uses wordseq.oolx there),
+  //          smalltext: "1", sizefix: "1" | "asis" | "scaleN" | "padN", crop: "1", crop_fallback: "0.5"}
   static async create(options) {
     const o = new OneOCR(options);
     await o.#start();

@@ -2094,7 +2094,7 @@ struct OrtApiBaseT {
     const char* (*GetVersionString)();
 };
 enum {
-    kCreateStatus = 0, kGetErrorCode = 1, kGetErrorMessage = 2, kCreateEnv = 3, kCreateSession = 7, kRun = 9,
+    kCreateStatus = 0, kGetErrorCode = 1, kGetErrorMessage = 2, kCreateEnv = 3, kCreateSession = 7, kCreateSessionFromArray = 8, kRun = 9,
     kCreateSessionOptions = 10, kSetSessionExecutionMode = 13, kDisableMemPattern = 17, kDisableCpuMemArena = 19,
     kSetSessionLogSeverityLevel = 22, kSetSessionGraphOptimizationLevel = 23,
     kSetIntraOpNumThreads = 24, kSetInterOpNumThreads = 25, kSessionGetInputCount = 30, kSessionGetOutputCount = 31,
@@ -2480,8 +2480,8 @@ enum { kRoleDet = 0, kRoleCls = 1, kRoleRec = 2, kRoleRej = 3, kRoleConf = 4, kR
 static std::atomic<int> g_webgpu{0};
 
 // Session for a model file with `threads` intra-op threads (0: ONNX Runtime's default), for model role `role` (kRole*,
-// -1: none). Returns its id or -1.
-static int ort_session(const ortchar* path, int threads, int role) {
+// -1: none), or for the model file's content `model`. Returns its id or -1.
+static int ort_session(const ortchar* path, int threads, int role, const std::string* model = nullptr) {
     std::lock_guard<std::mutex> lk(g_ort_mx);
     if (!g_ort) {
         g_ort_err = "on_ort_init not called";
@@ -2512,7 +2512,8 @@ static int ort_session(const ortchar* path, int threads, int role) {
     (void)role;
 #endif
     auto* S = new OrtSess();
-    ok = ok && ort_ok(ortf<OrtSt (*)(OrtP, const ortchar*, OrtP, OrtP*)>(kCreateSession)(g_env, path, so, &S->s));
+    ok = ok && ort_ok(model ? ortf<OrtSt (*)(OrtP, const void*, size_t, OrtP, OrtP*)>(kCreateSessionFromArray)(g_env, model->data(), model->size(), so, &S->s)
+                            : ortf<OrtSt (*)(OrtP, const ortchar*, OrtP, OrtP*)>(kCreateSession)(g_env, path, so, &S->s));
     ortf<void (*)(OrtP)>(kReleaseSessionOptions)(so);
     size_t ni = 0, no = 0;
     ok = ok && ort_ok(ortf<OrtSt (*)(OrtP, size_t*)>(kSessionGetInputCount)(S->s, &ni)) &&
@@ -2564,7 +2565,7 @@ struct OrtIn {
     void* data;
     size_t bytes;
     std::vector<i64> shape;
-    int type;  // 1 float, 6 int32
+    int type;  // 1 float, 2 uint8, 6 int32, 7 int64
 };
 // A float32 output: copied into v, or (ort_run with keep) left in ONNX Runtime's own buffer, which the OrtOutT
 // owns until it is reset or destroyed (p, n).
@@ -2628,7 +2629,7 @@ static bool ort_run(OrtSess* S, const std::vector<OrtIn>& ins, std::vector<OrtOu
         if (ok) {
             i64 n = 1;
             for (i64 d : outs[i].shape) n *= d;
-            if ((int)i == keep) {
+            if ((int)i == keep || keep == -2) {  // (-2: every output)
                 outs[i].val = ov[i], outs[i].p = p, outs[i].n = (size_t)n;
                 ov[i] = nullptr;
             } else {
@@ -3138,6 +3139,9 @@ struct NSess {
     }
 };
 
+#include <array>
+#include "core/lexicon.inc"
+
 struct NProf {  // a recognizer profile: model sessions, config fields and its vocabulary (OneOCR.vocab / _groups)
     NSess chr, rej, conf;
     int stride = 4, span[4] = {4, 12, -8, 23};
@@ -3151,6 +3155,8 @@ struct NProf {  // a recognizer profile: model sessions, config fields and its v
     // accent re-read (improved mode only; empty in the DLL-compatible mode): per class id c, aids[aoff[c]:aoff[c+1]]
     // are the ids of the same letter with marks, pids[poff[c]:poff[c+1]] those of the letter without marks
     std::vector<i64> aoff, aids, poff, pids;
+    std::shared_ptr<LexMap> lxm;  // dictionary decoding (improved mode only, core/lexicon.inc): n_read then fills NLine::lex
+    std::shared_ptr<LexMap> lxv;  // the same for reading Latin text with another script's recognizer (NLine::view)
 };
 
 struct NEng {  // classifier, line layout and the per-script settings
@@ -3319,6 +3325,11 @@ struct NLine {
     // (run, marked form) pairs within kMarkLo of the frames' best class (rsr, rsi) and their margins (rsm)
     std::vector<float> rmx, rsm;
     std::vector<i64> rsr, rsi;
+    LexLine lex;  // dictionary decoding: the line's doubtful words and their candidates
+    bool view = false;  // one of several readings of the same line (core/consensus.inc): keep its folded frames in lv
+    bool keep = false;  // page mode: keep the frames of the line's own reading
+    float view_loss = LexCfg().loss;
+    LexView lv;
     OrtOutT lp;  // recognizer output (T x C), in ONNX Runtime's buffer
     std::vector<i64> rid;
     std::vector<NWord> words;
@@ -3335,6 +3346,7 @@ struct NLine {
 };
 
 struct NPage {
+    bool quick = false;  // n_classify_quick
     NEng* E = nullptr;
     const u8* rgb = nullptr;  // H x W x 3, owned by the caller until on_page_free
     int H = 0, W = 0;
@@ -4005,6 +4017,32 @@ static int n_read(NEng& E, NProf& P, NLine& L, bool flipped, bool cjk) {
             }
         }
     }
+    L.lex = LexLine();
+    if (const LexMap* lxm = L.text ? (L.view && P.lxv ? P.lxv : P.lxm).get() : nullptr) {
+        LexCfg cf;
+        if (L.view) cf.loss = L.view_loss;
+        std::vector<float> peak((size_t)T);
+        L.lv = LexView();
+        float some = 0;
+        for (int t = 0; t < T; t++) {
+            L.lv.path += peak[(size_t)t] = L.lp.p[(size_t)t * C + am[t]];
+            some += peak[(size_t)t] - (t >= LX_LOW ? peak[(size_t)(t - LX_LOW)] : 0.f);
+            if (some < L.lv.low) L.lv.low = some, L.lv.at = ((float)t + 1 - LX_LOW / 2.f) / (float)T;
+        }
+        if (L.view) {
+            lx_view(*lxm, L.lp.p, T, C, peak.data(), L.lv, 0, T);
+        } else if (L.keep) {  // (a page's line, of which only the unsure ones are asked again: core/consensus.inc)
+            int n = 1, f0 = T, f1 = 0;  // (n: words)
+            for (int i = 0; i < nf; i++) {
+                n += lxm->lab[(size_t)rid[i]] == LX_SPACE;
+                if (lxm->lab[(size_t)rid[i]] >= 0) f0 = std::min(f0, (int)rs_[i]), f1 = std::max(f1, (int)re_[i] + 1);
+            }
+            L.lv.sure = cjk ? f0 >= f1 : L.lv.path > LX_SURE * (float)n;
+            if (!L.lv.sure) lx_view(*lxm, L.lp.p, T, C, peak.data(), L.lv, cjk ? f0 : 0, cjk ? f1 : T);
+        }
+        lx_line(*lxm->lx, *lxm, cf, L.lp.p, peak.data(), T, C, rs_.data(), re_.data(), rid.data(), nf, L.lex);
+        if (cjk && lxm->lx->seq.ja.p) lx_alike(*lxm, L.lp.p, C, rs_.data(), re_.data(), rid.data(), nf, L.lex);
+    }
     int ng = on_ctc_runs(am.data(), L.lp.p, T, C, P.gcol.data(), P.gB, grs.data(), gre.data(), grid.data());
     std::vector<NWord> words;
     NWord cur;
@@ -4410,14 +4448,14 @@ static int script_prof(NEng& E, int script) {
 }
 
 // read (and, when nothing waits for the page, the result) of line i with the given flip and script
-static void read_and_result(NEng& E, NLine& L, int script, bool flipped) {
+static void read_and_result(NEng& E, NLine& L, int script, bool flipped, bool read = false) {
     int pi = script_prof(E, script);
     NProf* P = E.profile(pi);
     if (!P) {
         L.st = -2;
         return;
     }
-    if (n_read(E, *P, L, flipped, E.scjk[script] != 0) < 0) {
+    if (!read && n_read(E, *P, L, flipped, E.scjk[script] != 0) < 0) {
         L.st = -2;
         return;
     }
@@ -4431,6 +4469,50 @@ static void read_and_result(NEng& E, NLine& L, int script, bool flipped) {
         else
             drop_crops(L);
     }
+}
+
+// The classifier for a long line in improved modes (NPage::quick): it costs two thirds of a recognizer and sees the whole
+// line, though a line's start, middle and end say as much. A line that is Chinese or Japanese there is; one that is Latin
+// there is read, and the reading tells: when the Latin recognizer is as good as certain of all it saw, there was nothing
+// else in between. Two Chinese characters in a long line hardly show in that mean: the part around the least certain place
+// is classified too, and must not look Chinese (4,314 such Latin lines: 8 % do; the two that were not Latin, by 2 and more).
+// Every other line is classified as a whole. Returns 0 (classified), 1 (and read) or -1.
+static const int PART_W = 96, PART_LEAST = 400;
+static const float PART_SURE = -0.2f;  // ln p of the best path per character
+static const float PART_LOW = -0.5f, PART_CJK = -4.f;  // ln p of the least certain place that is looked at; the class scores there, Chinese less Latin
+static int n_classify_quick(NEng& E, NLine& L) {
+    {
+        NLine q;
+        q.cw = 3 * PART_W;
+        q.crop.resize((size_t)60 * q.cw * 3);
+        const int at[3] = {0, (L.cw - PART_W) / 2, L.cw - PART_W};
+        for (int y = 0; y < 60; y++)
+            for (int k = 0; k < 3; k++) std::memcpy(&q.crop[((size_t)y * q.cw + k * PART_W) * 3], &L.crop[((size_t)y * L.cw + at[k]) * 3], (size_t)PART_W * 3);
+        if (n_classify(E, q) < 0) return -1;
+        const bool way = q.flip <= E.flip_lo || q.flip > E.flip_hi;
+        const bool cjk = way && q.script == 1, latin = way && q.script == 2 && E.profile(script_prof(E, 2));
+        if (!cjk && !latin) return n_classify(E, L) < 0 ? -1 : 0;
+        L.sc = q.sc, L.hw = q.hw, L.flip = q.flip, L.script = q.script, L.cat = q.cat, L.style = q.style, L.has_sconf = q.has_sconf, L.sconf = q.sconf;
+        if (cjk) return 0;
+    }
+    const bool flipped = L.flip <= E.flip_lo;
+    if (n_read(E, *E.profile(script_prof(E, 2)), L, flipped, false) < 0) return -1;
+    int n = 0;
+    for (const NWord& w : L.words) n += (int)w.size();
+    if (n && L.lv.path > PART_SURE * (float)n) {
+        if (L.lv.low > PART_LOW) return 1;
+        NLine q;
+        q.cw = PART_W;
+        q.crop.resize((size_t)60 * PART_W * 3);
+        const int x0 = std::min(std::max((int)(L.lv.at * (float)L.cw) - PART_W / 2, 0), L.cw - PART_W);
+        for (int y = 0; y < 60; y++) std::memcpy(&q.crop[(size_t)y * PART_W * 3], &L.crop[((size_t)y * L.cw + x0) * 3], (size_t)PART_W * 3);
+        if (n_classify(E, q) < 0) return -1;
+        if (q.sc[1] - q.sc[2] < PART_CJK) return 1;
+    }
+    if (n_classify(E, L) < 0) return -1;
+    if (L.script == 2 && (flipped ? L.flip <= E.flip_lo : L.flip > E.flip_hi)) return 1;
+    L.read = false;
+    return 0;
 }
 
 // Stage 1 for every line (order: biggest first): crop, classify; a line whose script is decided and whose flip
@@ -4450,7 +4532,12 @@ API int on_page_run1(void* page, int threads, const int* order, int* rec, float*
                 ProfT pt(0);
                 c = L.n < 2 ? n_rectify_rect(pg, L) : n_rectify_poly(pg, L);
             }
-            if (c <= 0 || n_classify(E, L) < 0) {
+            bool read = false;
+            if (c > 0) {
+                c = pg.quick && L.keep && L.cw > PART_LEAST ? n_classify_quick(E, L) : n_classify(E, L) < 0 ? -1 : 0;
+                read = c == 1, c = c < 0 ? 0 : 1;
+            }
+            if (c <= 0) {
                 L.st = -1;
                 return;
             }
@@ -4459,7 +4546,7 @@ API int on_page_run1(void* page, int threads, const int* order, int* rec, float*
             float f = L.flip;
             if (!(f <= E.flip_lo || f > E.flip_hi)) return;
             if (E.profile(script_prof(E, L.script)) == nullptr) return;  // profile not registered yet: read later
-            read_and_result(E, L, L.script, f <= E.flip_lo);
+            read_and_result(E, L, L.script, f <= E.flip_lo, read);
         } catch (const std::exception& e) {
             line_exception(L, e);
         } catch (...) {

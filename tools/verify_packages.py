@@ -6,7 +6,7 @@ import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = "oneocr-1.0.0-nomodel-"
+PREFIX = "oneocr-1.1.0-nomodel-"
 TARGETS = ("win-x64", "win-arm64", "linux-x64", "linux-arm64",
            "macos-x64", "macos-arm64", "wasm", "webgpu")
 BLOCKED = re.compile(
@@ -68,7 +68,8 @@ def verify(target, checks):
     hashes.pop("SHA256SUMS", None)
     require(hashes == expected, f"File checksums differ in {name}")
     require(all(dst in hashes for dst in links.values()), f"Missing library link target in {name}")
-    required = {"README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "oneocr_extract.py"}
+    required = {"README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "oneocr_extract.py",
+                "wordlists/lexicon.oolx", "wordlists/wordseq.oolx", "wordlists/README.md"}
     if target in ("wasm", "webgpu"):
         required.update(("sdk.js", "sdk.d.ts", "index.html", "serve.py", "oneocr.js", "oneocr.d.ts", "worker.js"))
         stems = ["oneocr_gpu"] if target == "webgpu" else ["oneocr", "oneocr_st"]

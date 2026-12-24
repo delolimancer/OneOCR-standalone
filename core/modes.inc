@@ -60,10 +60,19 @@ static void map_back(PageOut& P, double fx, double fy, double dx, double dy, dou
     }
 }
 
+static bool crop_lexicon(Core& C, NEng& E, const u8* rgb, int w, int h, PageOut& out);
+static bool auto_line(Core& C, const u8* rgb, int W, int H, PageOut& out);  // core/consensus.inc
+// The page, or in lexicon mode the one line a small image is
+static const int AUTO_LINE_H = 200;
+static bool run_page(Core& C, const u8* rgb, int W, int H, bool limits, PageOut& out) {
+    if (C.mode.lexicon && H <= AUTO_LINE_H && 50 <= std::min(H, W) && W <= 10000) return auto_line(C, rgb, W, H, out);
+    return run_page_out(C, rgb, W, H, limits, out);
+}
+
 // OneOCR._run_sized: an image with a side outside 50..10000 is brought inside (see ONEOCR_SIZEFIX) and read
 static bool run_sized(Core& C, const u8* rgb, int w, int h, PageOut& out) {
     const int lo = 50, hi = 10000;
-    if (lo <= h && h <= hi && lo <= w && w <= hi) return run_page_out(C, rgb, w, h, true, out);
+    if (lo <= h && h <= hi && lo <= w && w <= hi) return run_page(C, rgb, w, h, true, out);
     const std::string& mode = C.mode.size_fix;
     std::vector<u8> a, b;
     const u8* img = rgb;
@@ -110,9 +119,25 @@ static bool run_sized(Core& C, const u8* rgb, int w, int h, PageOut& out) {
     }
     double sx = (double)w / w2, sy = (double)h / h2;
     double fx = padded ? 1.0 : (double)w2 / iw, fy = padded ? 1.0 : (double)h2 / ih;
-    if (!run_page_out(C, img, iw, ih, false, out)) return false;
+    if (!run_page(C, img, iw, ih, false, out)) return false;
     map_back(out, fx, fy, dx, dy, sx, sy, w, h);
     return true;
+}
+
+// The crop scaled to height 64 on a 16 px border of its median border colour (the benchmark's normalize_crop)
+static const int NORM_H = 64, NORM_PAD = 16;
+static void norm_crop(const u8* rgb, int w, int h, std::vector<u8>& img, int& nw, int& IW, int& IH) {
+    const int height = NORM_H, pad = NORM_PAD;
+    nw = std::max(1, (int)std::nearbyint((double)w * height / h));
+    u8 med[3];
+    median_border(rgb, w, h, med);
+    IW = nw + 2 * pad, IH = height + 2 * pad;
+    img.resize((size_t)IW * IH * 3);
+    std::vector<u8> rs((size_t)nw * height * 3);
+    for (size_t p = 0; p < (size_t)IW * IH; p++) std::memcpy(&img[p * 3], med, 3);
+    cv_resize_cubic_u8(rgb, w, h, 3, rs.data(), nw, height);
+    for (int y = 0; y < height; y++)
+        std::memcpy(&img[((size_t)(pad + y) * IW + pad) * 3], &rs[(size_t)y * nw * 3], (size_t)nw * 3);
 }
 
 // OneOCR._crop_fallback: the page pipeline on the crop scaled to height 64 on a 16 px border of its median border
@@ -121,16 +146,10 @@ static bool run_sized(Core& C, const u8* rgb, int w, int h, PageOut& out) {
 static bool crop_fallback(Core& C, const u8* rgb, int w, int h, double conf, PageOut& out, bool& taken) {
     taken = false;
     if (C.mode.crop_fallback <= 0) return true;
-    const int height = 64, pad = 16;
-    int nw = std::max(1, (int)std::nearbyint((double)w * height / h));
-    u8 med[3];
-    median_border(rgb, w, h, med);
-    int IW = nw + 2 * pad, IH = height + 2 * pad;
-    std::vector<u8> img((size_t)IW * IH * 3), rs((size_t)nw * height * 3);
-    for (size_t p = 0; p < (size_t)IW * IH; p++) std::memcpy(&img[p * 3], med, 3);
-    cv_resize_cubic_u8(rgb, w, h, 3, rs.data(), nw, height);
-    for (int y = 0; y < height; y++)
-        std::memcpy(&img[((size_t)(pad + y) * IW + pad) * 3], &rs[(size_t)y * nw * 3], (size_t)nw * 3);
+    std::vector<u8> img;
+    int nw, IW, IH;
+    norm_crop(rgb, w, h, img, nw, IW, IH);
+    const int height = NORM_H, pad = NORM_PAD;
     if (!(50 <= IH && IH <= 10000 && 50 <= IW && IW <= 10000)) return true;  // (_run's ValueError)
     PageOut P;
     if (!run_page_out(C, img.data(), IW, IH, true, P)) return false;
@@ -150,13 +169,9 @@ static bool crop_fallback(Core& C, const u8* rgb, int w, int h, double conf, Pag
     return true;
 }
 
-// OneOCR._run_crop: the image is one text line already cut out; read as the line stage reads a line crop
-static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
-    out = PageOut();
-    NEng* E = eng_get(C.eng);
-    if (!E) return C.err = "no native engine", false;
+// The whole image as one line crop: 60 px high, its crop -> image map (the line stage's own crops are made the same way)
+static bool crop_line(Core& C, const u8* rgb, int w, int h, NLine& L) {
     int cw = std::max(1, (int)std::nearbyint((double)w * 60 / h));
-    NLine L;
     L.n = 1, L.m = 2, L.x0 = 0, L.y0 = 0, L.x1 = w, L.y1 = h;
     L.up = {0.f, 0.f, (float)w, 0.f};
     L.lo = {(float)w, (float)h, 0.f, (float)h};
@@ -167,42 +182,29 @@ static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
     float A[6] = {(float)((double)w / cw), 0.f, 0.f, 0.f, (float)((double)h / 60), 0.f};
     std::memcpy(L.A, A, sizeof A);
     L.piece = false, L.mx0 = 0.f, L.my0 = 0.f;
-    if (n_classify(*E, L) < 0) return C.err = "crop mode: classifier failed", false;
-    int script = L.script;
-    if (script <= 0) {  // NonText / Unknown: one line, no page: the classifier's own best script
-        int zeros[K_SCRIPTS] = {0};
-        script = fallback_script(L.sc.data(), zeros);
-    }
-    bool flipped = L.flip <= (float)C.M.flip;
+    return true;
+}
+
+// One line crop (classified) read by the script's recognizer, without line rejection: 1 with the line in `o` and its
+// item in `it`, 0: no text, 2: left to the Python code, -1: an error (C.err)
+static int crop_read(Core& C, NEng& E, NLine& L, int script, bool flipped, Item& it, OutLine& o) {
     std::string prof = C.M.profile_for(script);
     NativeProf* P = prof.empty() ? nullptr : native_prof(C, prof);
-    NProf* NP = P && P->idx >= 0 ? E->profile(P->idx) : nullptr;
-    if (!NP) {
-        out.fallback = 1;  // (read by the Python code)
-        return true;
-    }
+    NProf* NP = P && P->idx >= 0 ? E.profile(P->idx) : nullptr;
+    if (!NP) return 2;  // (read by the Python code)
     int rr;
     g_tl_noreject = true;  // no line rejection: the caller says there is text
     try {
-        rr = n_read(*E, *NP, L, flipped, script == 1);
+        rr = n_read(E, *NP, L, flipped, script == 1);
     } catch (...) {
         rr = -1;
     }
     g_tl_noreject = false;
-    if (rr < 0) return C.err = "crop mode: recognizer failed", false;
+    if (rr < 0) return core_err(C, "crop mode: recognizer failed"), -1;
     int layout = L.layout == 0 ? 2 : L.layout;
     std::string text;
-    if (!P->v.ok || !text_from_ids(L.rid, P->v, text) || (!text.empty()) != L.text) {
-        out.fallback = 1;
-        return true;
-    }
-    if (text.empty()) {
-        bool taken;
-        if (!crop_fallback(C, rgb, w, h, 0.0, out, taken)) return false;
-        if (!taken) out = PageOut();
-        return true;
-    }
-    Item it;
+    if (!P->v.ok || !text_from_ids(L.rid, P->v, text) || (!text.empty()) != L.text) return 2;
+    if (text.empty()) return 0;
     it.text = text, it.script = script, it.prof = prof, it.P = P;
     if (script_rtl(script)) {
         std::string logical;
@@ -231,9 +233,9 @@ static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
     bounds.push_back(0);
     if (bidi.empty()) bidi = {0, 0, 0};
     L.flipped = flipped;
-    int q = n_result(*E, *NP, L, layout, bounds.data(), (int)bounds.size() - 1, thai, bidi.data(),
+    int q = n_result(E, *NP, L, layout, bounds.data(), (int)bounds.size() - 1, thai, bidi.data(),
                      it.has_bidi ? (int)it.bidi.size() : 0, it.has_bidi && !it.bidi.empty());
-    if (q != 1) return C.err = "crop mode: line result failed", false;
+    if (q != 1) return core_err(C, "crop mode: line result failed"), -1;
     int n_out = (int)L.oconf.size(), n_feat = (int)L.fn.size();
     std::vector<std::string> texts = py_split_space(it.has_bidi ? it.visual : it.text);
     if ((int)texts.size() != n_feat) {
@@ -251,7 +253,7 @@ static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
         texts.clear();
         for (auto& bw : it.bidi) texts.push_back(bw.text);
     }
-    OutLine o;
+    o = OutLine();
     o.text = it.text;
     for (int k = 0; k < 8; k++) o.box[k] = L.q[k];
     size_t nw = std::min((size_t)n_out, texts.size());
@@ -262,15 +264,45 @@ static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
         x.conf = L.oconf[k];
         o.words.push_back(x);
     }
+    if (C.mode.lexicon && L.view && !script_rtl(script) && script != 1) unsplit_punct(v, L.rid, o.text, o.words);
     o.line_angle = L.angle;
     o.style = L.style, o.has_sconf = L.has_sconf, o.sconf = L.sconf;
     o.script = script, o.hw_score = py_round(L.hw, 3), o.has_score = false, o.score = 0;
+    it.wgt = L.fwgt, it.wconf = L.fconf, it.has_wconf = L.has_conf;
+    return 1;
+}
+
+// OneOCR._run_crop: the image is one text line already cut out; read as the line stage reads a line crop
+static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
+    out = PageOut();
+    NEng* E = eng_get(C.eng);
+    if (!E) return C.err = "no native engine", false;
+    bool taken;
+    if (C.mode.lexicon) return crop_lexicon(C, *E, rgb, w, h, out);
+    NLine L;
+    if (!crop_line(C, rgb, w, h, L)) return false;
+    if (n_classify(*E, L) < 0) return C.err = "crop mode: classifier failed", false;
+    int script = L.script;
+    if (script <= 0) {  // NonText / Unknown: one line, no page: the classifier's own best script
+        int zeros[K_SCRIPTS] = {0};
+        script = fallback_script(L.sc.data(), zeros);
+    }
+    Item it;
+    OutLine o;
+    int k = crop_read(C, *E, L, script, L.flip <= (float)C.M.flip, it, o);
+    if (k < 0) return false;
+    if (k == 2) {
+        out.fallback = 1;  // (read by the Python code)
+        return true;
+    }
+    if (k == 0) {
+        if (!crop_fallback(C, rgb, w, h, 0.0, out, taken)) return false;
+        if (!taken) out = PageOut();
+        return true;
+    }
     if (C.mode.crop_fallback > 0) {
-        Item ci;
-        ci.text = it.text, ci.wgt = L.fwgt, ci.wconf = L.fconf, ci.has_wconf = L.has_conf;
-        double conf = line_confidence(ci);
+        double conf = line_confidence(it);
         if (conf < C.mode.crop_fallback) {
-            bool taken;
             if (!crop_fallback(C, rgb, w, h, conf, out, taken)) return false;
             if (taken) return true;
         }
@@ -284,13 +316,21 @@ static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
 static bool run_modes(Core& C, const u8* rgb, int W, int H, PageOut& out) {
     if (C.mode.crop) return run_crop(C, rgb, W, H, out);
     if (!C.mode.size_fix.empty()) return run_sized(C, rgb, W, H, out);
-    return run_page_out(C, rgb, W, H, true, out);
+    return run_page(C, rgb, W, H, true, out);
 }
 
 // One mode setting (the environment variable's value syntax); false: an unknown name or a bad value (C.err)
 static bool set_mode(Core& C, const std::string& name, const std::string& value) {
-    if (name == "accents" || name == "ONEOCR_ACCENTS") {
+    if (name == "best" || name == "ONEOCR_BEST") {  // everything that reads better
+        for (const char* m : {"accents", "lexicon", "smalltext", "sizefix"})
+            if (!set_mode(C, m, value != "0" ? "1" : "0")) return false;
+    } else if (name == "accents" || name == "ONEOCR_ACCENTS") {
         C.mode.accents = value != "0";
+    } else if (name == "lexicon" || name == "ONEOCR_LEXICON") {
+        C.mode.lexicon = value != "0";
+        if (C.mode.lexicon && !lex_send(C)) return C.mode.lexicon = false;
+    } else if (name == "smalltext" || name == "ONEOCR_SMALLTEXT") {
+        C.mode.small_text = value != "0";
     } else if (name == "crop" || name == "ONEOCR_CROP") {
         C.mode.crop = value != "0";
     } else if (name == "crop_fallback" || name == "ONEOCR_CROP_FALLBACK") {

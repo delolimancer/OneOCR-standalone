@@ -6,7 +6,7 @@ committed with the release and the expected results come from the Windows x64 bu
 """
 import os
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "images")
@@ -25,6 +25,17 @@ def page(name, lines, font, size, w=1000, pad=40, gap=1.5, fmt="png", rotate=0, 
     p = os.path.join(OUT, f"{name}.{fmt}")
     im.save(p, quality=92) if fmt == "jpg" else im.save(p)
     return p
+
+
+def faint(name, lines, font, size, scale, blur, w=1500, h=410):
+    """Small, blurred handwriting: the default mode misreads a few words, the best mode reads them."""
+    im = Image.new("L", (w, h), 235)
+    d = ImageDraw.Draw(im)
+    f = ImageFont.truetype(os.path.join(F, font), size)
+    for i, t in enumerate(lines):
+        d.text((40, 30 + i * 90), t, font=f, fill=70)
+    im = im.resize((int(w * scale), int(h * scale)), Image.BILINEAR).filter(ImageFilter.GaussianBlur(blur))
+    im.resize((w, h), Image.BICUBIC).convert("RGB").save(os.path.join(OUT, f"{name}.png"))
 
 
 def main():
@@ -50,6 +61,10 @@ def main():
     Image.open(os.path.join(OUT, "en_small_line.png")).convert("RGB").save(os.path.join(OUT, "en_small_line.ppm"))
     page("en_inverted", ["White text on a dark background.", "Second line of light text."], "arial.ttf", 32,
          bg=30, fg=235)
+    faint("en_faint_handwriting", ["The harbour office closes at half past seven in winter.",
+                                   "Neighbours brought blankets and biscuits for everybody.",
+                                   "Please return the borrowed ladder before Thursday morning.",
+                                   "Fresh strawberries and cream are served in the garden."], "Inkfree.ttf", 40, 0.27, 0.7)
     print("\n".join(sorted(os.listdir(OUT))))
 
 

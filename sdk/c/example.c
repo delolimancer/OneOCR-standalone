@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
         free(rgb);
         return 1;
     }
-    /* improved modes are opt-in, e.g.: oc_set_mode(ocr, "accents", "1"); */
+    /* improved modes are opt-in, e.g.: oc_set_mode(ocr, "best", "1"); */
     json = oc_run(ocr, rgb, w, h, w * 3);
     ok = json != NULL;
     if (!ok) {

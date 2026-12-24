@@ -10,9 +10,10 @@
 //   const char* oc_error(void* h);  const char* oc_last_error();
 //   void  oc_destroy(void* h)
 //   int   oc_set_mode(void* h, const char* name, const char* value)   improved modes (all off by default; not the
-//         DLL's behaviour): "accents" 0/1, "sizefix" 0/1/asis/scaleN/padN, "crop" 0/1, "crop_fallback" <confidence>
-//         (EXPERIMENTAL), as the ONEOCR_ACCENTS / ONEOCR_SIZEFIX / ONEOCR_CROP / ONEOCR_CROP_FALLBACK variables, which
-//         oc_create reads (research/port/M2B_MODES.md). 0, or -1 (oc_error(h)). Also "webgpu" (ONEOCR_WEBGPU):
+//         DLL's behaviour): "best" 0/1: the next four at once; "accents" 0/1, "lexicon" 0/1, "smalltext" 0/1, "sizefix"
+//         0/1/asis/scaleN/padN; "crop" 0/1, "crop_fallback" <confidence> (EXPERIMENTAL), as the ONEOCR_BEST /
+//         ONEOCR_ACCENTS / ONEOCR_LEXICON / ONEOCR_SMALLTEXT / ONEOCR_SIZEFIX / ONEOCR_CROP / ONEOCR_CROP_FALLBACK
+//         variables, which oc_create reads (research/port/M2B_MODES.md, research/program2/README.md). 0, or -1 (oc_error(h)). Also "webgpu" (ONEOCR_WEBGPU):
 //         the model roles run on ONNX Runtime's WebGPU EP in the WebAssembly + WebGPU build (research/port/
 //         M4_WEBGPU.md; an error elsewhere unless "0"), set before the first run.
 
@@ -20,8 +21,10 @@
 
 #include <array>
 #include <cstdio>
+#include <deque>
 #include <map>
 #include <mutex>
+#include <numeric>
 #include <set>
 #include <string>
 #include <tuple>
@@ -33,6 +36,7 @@
 #include "core/model.inc"
 #include "core/cvx.inc"
 #include "core/pystr.inc"
+#include "core/detgraph.inc"
 
 static std::string g_last_err;
 static std::mutex g_last_mx;
@@ -50,6 +54,8 @@ struct AccentMap;
 
 struct Modes {  // improved modes, all off by default (core/modes.inc, core/accents.inc)
     bool accents = false;
+    bool lexicon = false;      // dictionary decoding (core/lexicon.inc, core/lexmode.inc)
+    bool small_text = false;   // a page of small text is detected at a larger size (core/detect.inc)
     std::string size_fix;      // "": off; asis | scaleN | padN
     bool crop = false;
     double crop_fallback = 0;  // EXPERIMENTAL
@@ -61,6 +67,7 @@ struct Core {
     int det_threads = 0;  // the detector's intra-op threads
     int eng = -1;
     int det_sid = -2;  // -2: not made yet
+    DetGraph det_graph;  // how its input is made (core/detgraph.inc)
     std::vector<std::string> det_names;
     std::mutex mx;
     std::map<std::string, std::unique_ptr<NativeProf>> profs;
@@ -68,6 +75,7 @@ struct Core {
     Modes mode;
     std::shared_ptr<AccentMap> amap;  // accent mode: the Latin profile's map (core/accents.inc)
     bool amap_sent = false;
+    std::shared_ptr<Lexicon> lex;     // lexicon mode: the word list (made on first use)
     // oc_destroy (and an oc_create that fails half way): the engine and every ONNX Runtime session of this handle
     ~Core() {
         if (eng >= 0) on_eng_free(eng);
@@ -140,6 +148,14 @@ static bool prof_args(const Core& C, const std::string& prof, const Vocab& v, i6
 }
 
 // _native_prof: the profile's native index (made on first use), -1 when it cannot run natively
+// C.err from readings that run side by side
+static void core_err(Core& C, const char* s) {
+    std::lock_guard<std::mutex> lk(C.mx);
+    C.err = s;
+}
+
+static std::shared_ptr<LexMap> lex_map(const Lexicon& X, const Vocab& v, bool other);  // core/lexmode.inc
+
 static NativeProf* native_prof(Core& C, const std::string& prof) {
     std::lock_guard<std::mutex> lk(C.mx);
     auto it = C.profs.find(prof);
@@ -160,6 +176,8 @@ static NativeProf* native_prof(Core& C, const std::string& prof) {
                                 v.ctype.data(), v.cjk.data(), v.thai.data(), v.nonws.data(), tokbuf.data(),
                                 v.tokoff.data());
         if (P->idx < 0) P->idx = -1;
+        NEng* E = eng_get(C.eng);
+        if (C.lex && P->idx >= 0 && E && prof == C.M.script_profile[1]) E->profile(P->idx)->lxm = lex_map(*C.lex, P->v, false);
     }
     NativeProf* r = P.get();
     C.profs[prof] = std::move(P);
@@ -168,7 +186,9 @@ static NativeProf* native_prof(Core& C, const std::string& prof) {
 
 #include "core/page.inc"
 #include "core/accents.inc"
+#include "core/lexmode.inc"
 #include "core/modes.inc"
+#include "core/consensus.inc"
 
 // The ONNX Runtime library: the argument, ONEOCR_ORT_LIB, else the platform's name next to this library / on the
 // loader's path.
@@ -207,7 +227,7 @@ API void* oc_create(const char* model_dir, const char* ort_library, int threads)
         C->eng = make_engine(*C);
         if (C->eng < 0) return set_last_error("no AuxMltCls model"), nullptr;
         // the improved modes' variables, read as OneOCR.__init__ reads them
-        for (const char* v : {"ONEOCR_ACCENTS", "ONEOCR_CROP", "ONEOCR_CROP_FALLBACK", "ONEOCR_SIZEFIX", "ONEOCR_WEBGPU"})
+        for (const char* v : {"ONEOCR_BEST", "ONEOCR_ACCENTS", "ONEOCR_LEXICON", "ONEOCR_SMALLTEXT", "ONEOCR_CROP", "ONEOCR_CROP_FALLBACK", "ONEOCR_SIZEFIX", "ONEOCR_WEBGPU"})
             if (const char* e = std::getenv(v))
                 if (!set_mode(*C, v, e)) return set_last_error(C->err), nullptr;
         return C.release();

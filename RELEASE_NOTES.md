@@ -1,6 +1,8 @@
-# OneOCR standalone 1.0.0 — release notes
+# OneOCR standalone 1.1.0 — release notes
 
-Engine release 2026-12-15. This is the first public SDK release.
+Released 2026-12-24.
+
+**New: a best accuracy mode.** `--best` reads doubtful text again and settles it with word lists. It uses the same model file, and nothing was trained. The default mode still returns the results of 1.0.0.
 
 OneOCR Standalone ports Microsoft OneOCR from Windows Snipping Tool to Linux, macOS and the web. The same C++ implementation runs on Windows without `oneocr.dll`. It uses the original OneOCR model and processes images locally.
 
@@ -11,6 +13,9 @@ resources and `oneocr.dll`. The project is independent of Microsoft.
 
 ## Highlights
 
+- **Much better on hard text.** On the comparison samples, `--best` raised handwritten lines (IAM) from 71.27 to 92.22, angled words (SVTP) from 73.33 to 94.00, Japanese lines from 85.89 to 97.88 and French forms from 91.50 to 95.22. Across 20 samples it was clearly ahead of the best other engine on 11 and too close to call on 9. See [scores, method and limits](BENCHMARKS.md#best-accuracy-mode).
+- **It costs some time.** A page took 385 ms instead of 301 ms, a cropped word 14 ms instead of 6 ms, and pages used 642 MB of memory instead of 568 MB. Each download is about 10 MB larger.
+- **On every platform.** The mode is in the CLI, C, C++, Python, both browser SDKs and the browser extension.
 - **One C++ port, eight targets.** Windows, Linux and macOS each have x64 and ARM64 SDKs. The two browser packages provide WebAssembly on CPU and experimental WebGPU recognition.
 - **Windows x64 performance.** The port processed 4.77 images/s against 3.98 for the original DLL, a 19.9% throughput gain over four rounds of 250 images. CPU cycles dropped by 14.0% and peak private memory fell from 1,550 to 1,337 MiB.
 - **Compatibility.** On 20,160 inputs, 19,568 full results matched `oneocr.dll`, both implementations rejected the same 29 images, and 563 outputs differed. See [benchmarks and methodology](BENCHMARKS.md).
@@ -18,17 +23,19 @@ resources and `oneocr.dll`. The project is independent of Microsoft.
   - Out of memory gives an error, never a crash or a page with lines missing.
   - Handles can be created and destroyed without leaking.
   - The browser runtime restarts its worker after an out-of-memory error.
-- **Opt-in improved modes:** `accents`, `sizefix`, `crop`, and `crop_fallback` (EXPERIMENTAL).
+- **Opt-in improved modes:** `best`, `accents`, `lexicon`, `smalltext`, `sizefix`, `crop`, and `crop_fallback` (EXPERIMENTAL).
 
 ## Platform support
+
+The labels were reached with 1.0.0. [What was checked again for 1.1.0](SUPPORT.md#checked-for-110) is in the support matrix.
 
 | Platform | Status | What ran |
 |---|---|---|
 | Windows x64 | REGRESSION VERIFIED | real hardware: 21,520 default-mode inputs and separate mode tests, performance, out of memory, lifecycle, threads, clean package test |
-| Windows ARM64 | BUILD VERIFIED, runtime UNVERIFIED | static checks; never run (no ARM64 Windows machine) |
+| Windows ARM64 | BUILD VERIFIED, runtime UNVERIFIED | static checks and a start without a model; no image read (no ARM64 Windows machine) |
 | Linux x64 | RUNTIME VERIFIED (QEMU) | self-test, C / C++ examples, Python binding, lifecycle, out of memory; 200-image sample × 5 modes |
 | Linux ARM64 | RUNTIME VERIFIED (QEMU) | the same, with a 353-image sample × 5 modes |
-| macOS Intel / Apple Silicon | BUILD VERIFIED, runtime UNVERIFIED | static checks; never run (no Mac) |
+| macOS Intel / Apple Silicon | BUILD VERIFIED, runtime UNVERIFIED | static checks and a start without a model; no image read (no Mac) |
 | Browser, WebAssembly CPU | REGRESSION VERIFIED (Node), RUNTIME VERIFIED (Chrome, Edge, Firefox) | every benchmark image in Node; three browsers; extension lifecycle |
 | Browser, WebGPU | EXPERIMENTAL | separate SDK with GPU recognition enabled, tested in Chromium with JSPI and WebGPU. Slower in earlier benchmarks |
 | Safari | UNVERIFIED | no Apple machine |
@@ -78,27 +85,29 @@ Full figures are in `SUPPORT.md`.
 
 | File | Contents |
 |---|---|
-| `oneocr-1.0.0-nomodel-win-x64.zip`, `oneocr-1.0.0-nomodel-win-arm64.zip` | CLI, `oneocr_core.dll` + import library, ONNX Runtime 1.27.0, Visual C++ runtime DLLs, `OneOCR-Setup.exe`, `oneocr_extract.py` |
-| `oneocr-1.0.0-nomodel-linux-x64.tar.gz`, `oneocr-1.0.0-nomodel-linux-arm64.tar.gz` | CLI, `oneocr_core.so`, ONNX Runtime 1.27.0, ICU 72.1 (used when the system has none), `oneocr` launcher, `oneocr_extract.py` |
-| `oneocr-1.0.0-nomodel-macos-x64.tar.gz`, `oneocr-1.0.0-nomodel-macos-arm64.tar.gz` | CLI, `oneocr_core.dylib`, ONNX Runtime (1.23.2 on Intel, 1.27.0 on Apple Silicon), `oneocr` launcher, `oneocr_extract.py` |
-| `oneocr-1.0.0-nomodel-wasm.zip` | Threaded CPU WebAssembly, automatic single-thread fallback, JS and TypeScript API, worker, demo, extractor |
-| `oneocr-1.0.0-nomodel-webgpu.zip` | Experimental WebGPU recognition, JS and TypeScript API, worker, demo, extractor |
+| `oneocr-1.1.0-nomodel-win-x64.zip`, `oneocr-1.1.0-nomodel-win-arm64.zip` | CLI, `oneocr_core.dll` + import library, ONNX Runtime 1.27.0, Visual C++ runtime DLLs, `OneOCR-Setup.exe`, `oneocr_extract.py` |
+| `oneocr-1.1.0-nomodel-linux-x64.tar.gz`, `oneocr-1.1.0-nomodel-linux-arm64.tar.gz` | CLI, `oneocr_core.so`, ONNX Runtime 1.27.0, ICU 72.1 (used when the system has none), `oneocr` launcher, `oneocr_extract.py` |
+| `oneocr-1.1.0-nomodel-macos-x64.tar.gz`, `oneocr-1.1.0-nomodel-macos-arm64.tar.gz` | CLI, `oneocr_core.dylib`, ONNX Runtime (1.23.2 on Intel, 1.27.0 on Apple Silicon), `oneocr` launcher, `oneocr_extract.py` |
+| `oneocr-1.1.0-nomodel-wasm.zip` | Threaded CPU WebAssembly, automatic single-thread fallback, JS and TypeScript API, worker, demo, extractor |
+| `oneocr-1.1.0-nomodel-webgpu.zip` | Experimental WebGPU recognition, JS and TypeScript API, worker, demo, extractor |
 
 The source archive includes the matching eight downloads in `packages/` and their hashes in `SHA256SUMS`.
 The optional Chrome / Edge extension can be built directly from the source archive.
 
-Every desktop package also has `INTEGRATE.md`, a CMake package, the C header, the SDKs (Python, C, C++), `selftest/`, `QUICKSTART.md`, `SUPPORT.md`,
+Every package has `wordlists/`. Every desktop package also has `INTEGRATE.md`, a CMake package, the C header, the SDKs (Python, C, C++), `selftest/`, `QUICKSTART.md`, `SUPPORT.md`,
 `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/` and its own `SHA256SUMS`.
 
-## Upgrading from a release candidate
+## Upgrading from 1.0.0
 
-The C API and the result format have not changed. The binaries are those of release candidate 7. Compared with
-rc6, the only change is that `oc_destroy` now frees the handle's memory.
+The C API and the result format have not changed, and your extracted `model/` folder works as it is. Replace the
+libraries. To use `best`, also ship the `wordlists/` folder next to them and credit its sources
+([`wordlists/README.md`](wordlists/README.md)).
 
 ## Licence
 
 OneOCR standalone is released under the MIT License (`LICENSE`). The licence covers this project's own code and
-documentation. It grants no rights to Microsoft's models or to `oneocr.dll`, which are not part of the project.
+documentation. It grants no rights to Microsoft's models or to `oneocr.dll`, which are not part of the project. The word
+lists keep their own licences.
 
 ## Third-party software
 
@@ -110,5 +119,7 @@ documentation. It grants no rights to Microsoft's models or to `oneocr.dll`, whi
 | ICU | Unicode licence (browser and Linux builds) |
 | Emscripten | MIT / University of Illinois NCSA (browser builds only) |
 | Dawn | BSD-3-Clause (WebGPU build only) |
+| Word list from wordfreq | CC BY-SA 4.0 |
+| Word sequences from FineWeb and FineWeb-2 | ODC-BY 1.0 |
 
 The details and licence texts are in each package's `THIRD_PARTY_NOTICES.md` and `licenses/`.

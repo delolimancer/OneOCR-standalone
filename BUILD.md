@@ -1,7 +1,7 @@
 # Building OneOCR standalone from source
 
-Every 1.0.0 binary was built on one Windows 11 x64 machine, cross-compiling the other platforms. The commands below
-are the ones that made the release candidates. The build needs no OCR model. For recognition, run
+Every 1.1.0 binary was built on one Windows 11 x64 machine, cross-compiling the other platforms. The commands below
+are the ones that made the release. The build needs no OCR model. For recognition, run
 Windows Setup or `oneocr_extract.py` on your own `oneocr.onemodel` and pass the resulting directory to the engine.
 [Quick start](QUICKSTART.md) covers the extraction step.
 
@@ -73,13 +73,11 @@ module; a rerun succeeded. Check the output size against the release notes.
 
 ## Release packages
 
-The eight files in `packages/` are ready to use. The same files are attached to the v1.0.0 release.
-The engine binaries come from the tested release candidate 7 build. In the Windows CLI and the three WebAssembly data sections,
-a local build directory in a diagnostic string has been replaced with a generic path of the same length.
-All executable code sections are unchanged. In the Windows CLI and the three WebAssembly data sections,
+The eight files in `packages/` are ready to use. The same files are attached to the v1.1.0 release.
+The engine binaries are the ones that were tested. In the Windows CLI and the three WebAssembly data sections,
 a local build directory in a diagnostic string has been replaced with a generic path of the same length.
 All executable code sections are unchanged. The files in `sdk/desktop/` sit at
-the root of each desktop archive. In browser packages, the selected `sdk/browser/<target>/` files sit next
+the root of each desktop archive, and `wordlists/` is in all eight. In browser packages, the selected `sdk/browser/<target>/` files sit next
 to `web/oneocr.js`, `web/oneocr.d.ts`, `web/worker.js` and the matching compiled WebAssembly module pairs.
 Run `python tools/verify_packages.py` to verify the archives. To prepare the extension from the checked-in
 CPU archive run `python tools/web/build_extension.py`. Add `--local` to use your own `build/wasm/` instead.

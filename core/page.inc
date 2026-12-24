@@ -21,6 +21,7 @@ struct Item {  // a line that is kept (the Python item dict)
     std::string text, visual;
     bool has_bidi = false;
     std::vector<BidiWord> bidi;
+    bool japanese = false;  // (lexicon mode) a line of a Japanese page
     std::vector<std::vector<i64>> w0;
     int layout = 0;
     // results (pre)
@@ -36,6 +37,7 @@ struct Item {  // a line that is kept (the Python item dict)
     bool flipped = false;
     bool has_old = false;  // accent mode: the text was changed; old: the text as read ("accent_old")
     std::string old;
+    std::vector<int> joins;  // lexicon mode: the words as read k and k + 1 are one word of the text (k descending)
 };
 
 struct PageStats {
@@ -51,16 +53,25 @@ struct OutWord {
 };
 struct OutLine {
     std::string text;
-    double box[8];
+    double box[8] = {};
     std::vector<OutWord> words;
-    double line_angle;
-    int style;
-    bool has_sconf;
-    double sconf;
-    int script;
-    double hw_score;
+    double line_angle = 0;
+    int style = 0;
+    bool has_sconf = false;
+    double sconf = 0;
+    int script = 0;
+    double hw_score = 0;
     bool has_score = true;
-    double score;
+    double score = 0;
+    void like(const OutLine& o) {  // all but the text and the words
+        std::copy(o.box, o.box + 8, box);
+        line_angle = o.line_angle, style = o.style, has_sconf = o.has_sconf, sconf = o.sconf, script = o.script;
+        hw_score = o.hw_score, has_score = o.has_score, score = o.score;
+    }
+};
+struct PageReg {  // a line as the detector outlines it (Line: point pairs n, upper and reversed lower points)
+    int n;
+    std::vector<float> up, lo;
 };
 struct PageOut {
     double angle = 0;
@@ -71,6 +82,26 @@ struct PageOut {
 // accent mode (core/accents.inc)
 static bool accent_send(Core& C);
 static bool accent_passes(Core& C, void* page, std::vector<Item*>& items, PageStats& pst);
+// lexicon mode (core/lexmode.inc)
+static bool lex_send(Core& C);
+static bool lex_pass(Core& C, void* page, std::vector<Item*>& items);
+static std::string lex_dots(const std::string& s);
+static void lex_words(const std::string& t, std::vector<OWord>& words);
+struct OLine;
+static bool cs_page(Core& C, void* page, std::vector<OLine>& ol);  // core/consensus.inc
+
+// Two neighbouring words as one: the first one's left edge, the second one's right edge, the lower confidence
+template <class W>
+static void join_words(std::vector<W>& w, const std::vector<int>& joins) {
+    for (int k : joins) {
+        if (k < 0 || (size_t)k + 1 >= w.size()) continue;
+        W &a = w[(size_t)k], &b = w[(size_t)k + 1];
+        for (int c = 2; c < 6; c++) a.box[c] = b.box[c];
+        a.conf = std::min(a.conf, b.conf);
+        a.text += b.text;
+        w.erase(w.begin() + k + 1);
+    }
+}
 
 // split_punct
 static std::vector<std::vector<i64>> split_punct(const std::vector<std::vector<i64>>& words, const Vocab& v) {
@@ -126,6 +157,47 @@ static bool text_from_ids(const std::vector<i64>& ids, const Vocab& v, std::stri
         for (i64 i : words[k]) text += v.alphabet[(size_t)i];
     }
     return nfc(py_norm_spaces(text), out);
+}
+
+// split_punct puts a space where the line has none ("FAX NO .:"). The improved modes take it out again: the words of `text`
+// on both sides of such a place become one. ids: the line's greedy class ids; the text may differ from them in a word or
+// two (the dictionary), so a place is looked for from the start and from the end.
+template <class W>
+static void unsplit_punct(const Vocab& v, const std::vector<i64>& ids, std::string& text, std::vector<W>& words) {
+    std::vector<std::vector<i64>> ws(1);
+    for (i64 i : ids) {
+        if (i < 0 || i >= (i64)v.alphabet.size()) return;
+        if (v.alphabet[(size_t)i] != " ") ws.back().push_back(i);
+        else if (!ws.back().empty()) ws.emplace_back();
+    }
+    if (ws.back().empty()) ws.pop_back();
+    std::set<size_t> cut;
+    size_t n = 0;
+    for (const auto& w : ws) {
+        const auto parts = split_punct({w}, v);
+        for (size_t k = 0; k < parts.size(); k++) {
+            for (i64 i : parts[k]) n += utf8_cps(v.alphabet[(size_t)i]).size();
+            if (k + 1 < parts.size()) cut.insert(n);
+        }
+    }
+    if (cut.empty()) return;
+    const std::vector<std::string> t = py_split_space(text);
+    if (t.size() != words.size()) return;
+    size_t m = 0, at = 0;
+    std::vector<U32> c;
+    for (const std::string& s : t) c.push_back(utf8_cps(s)), m += c.back().size();
+    auto mark = [](uint32_t x) { return x < 0x80 ? !std::isalnum((int)x) : (x < 0xC0 && x != 0xAA && x != 0xB5 && x != 0xBA) || (x >= 0x2000 && x < 0x2070); };
+    std::vector<int> joins;
+    for (size_t k = 0; k + 1 < t.size(); k++) {
+        at += c[k].size();
+        const U32 &a = c[k], &b = c[k + 1];
+        const bool two = (a.size() > 1 && mark(a.back()) && mark(a[a.size() - 2])) || (b.size() > 1 && mark(b[0]) && mark(b[1]));
+        if (two && (cut.count(at) || (at + n >= m && cut.count(at + n - m)))) joins.push_back((int)(k - joins.size()));
+    }
+    if (joins.empty()) return;
+    join_words(words, joins);
+    text.clear();
+    for (const W& w : words) text += (text.empty() ? "" : " ") + w.text;
 }
 
 // fallback_script
@@ -330,17 +402,24 @@ static void reading_order(std::vector<OLine*>& lines, double angle) {
 
 // OneOCR._run (native line pipeline; limits: refuse a side outside 50..10000 as the DLL does) with the accent passes
 // when accent mode is on; false on an error (C.err)
-static bool run_page_out(Core& C, const u8* rgb, int W, int H, bool limits, PageOut& out) {
+struct PageDet {  // the detector's result, when the caller has it already
+    std::vector<std::unique_ptr<Line>> pool;
+    std::vector<Line*> regions;
+    DetStats st;
+};
+static bool run_page_out(Core& C, const u8* rgb, int W, int H, bool limits, PageOut& out, PageDet* det = nullptr) {
     if (limits && !(50 <= H && H <= 10000 && 50 <= W && W <= 10000)) {
         char b[128];
         std::snprintf(b, sizeof b, "image size %dx%d outside 50..10000 (oneocr.dll status 3)", W, H);
         return C.err = b, false;
     }
-    std::vector<std::unique_ptr<Line>> pool;
-    std::vector<Line*> regions;
-    DetStats dst;
-    if (!detect_lines(C, rgb, W, H, pool, regions, dst)) return false;
+    PageDet own;
+    PageDet& D = det ? *det : own;
+    std::vector<Line*>& regions = D.regions;
+    if (!det && !detect_page(C, rgb, W, H, D.pool, regions, D.st)) return false;
+    const DetStats& dst = D.st;
     if (C.mode.accents && !accent_send(C)) return false;
+    if (C.mode.lexicon && !lex_send(C)) return false;
     PageStats pst;
     pst.fallback = dst.fallback;
     int nl = (int)regions.size();
@@ -373,6 +452,9 @@ static bool run_page_out(Core& C, const u8* rgb, int W, int H, bool limits, Page
     if (pts.empty()) pts.push_back(0);
     page = on_page_new(C.eng, rgb, H, W, nl, li.data(), pts.data());
     if (!page) return C.err = "on_page_new failed", false;
+    ((NPage*)page)->quick = C.mode.lexicon && C.mode.small_text;
+    if (C.mode.lexicon)
+        for (NLine& L : ((NPage*)page)->L) L.keep = true;
     int ni, nf;
     on_page_layout(&ni, &nf);
     int nr = std::max(nl, 1);
@@ -507,6 +589,7 @@ static bool run_page_out(Core& C, const u8* rgb, int W, int H, bool limits, Page
     for (Item* it : items)
         if (it->layout == 0) it->layout = page_layout;
     if (C.mode.accents && !accent_passes(C, page, items, pst)) return false;
+    if (C.mode.lexicon && !lex_pass(C, page, items)) return false;
     // _native_results
     std::vector<Item*> todo;
     for (Item* it : items)
@@ -610,7 +693,7 @@ static bool run_page_out(Core& C, const u8* rgb, int W, int H, bool limits, Page
             if (it->has_res) kept.push_back(it);
         items.swap(kept);
     }
-    phase_end.end();
+    if (!C.mode.lexicon) phase_end.end();
     items = filter_xy_lines(items);
     std::vector<OLine> ol(items.size());
     std::vector<OLine*> lines;
@@ -622,7 +705,11 @@ static bool run_page_out(Core& C, const u8* rgb, int W, int H, bool limits, Page
         std::memcpy(L.box, it->q, sizeof L.box);
         L.line_angle = it->angle;
         L.words = it->words;
-        if (it->has_old) {  // results built from the first reading: its words take the new marks
+        if (!it->joins.empty() && L.words.size() == py_split_space(it->old).size()) {
+            join_words(L.words, it->joins);
+            std::vector<std::string> nw = py_split_space(it->text);
+            for (size_t j = 0; nw.size() == L.words.size() && j < nw.size(); j++) L.words[j].text = nw[j];
+        } else if (it->has_old) {  // results built from the first reading: its words take the new marks
             std::vector<std::string> o = py_split_space(it->old), nw = py_split_space(it->text);
             bool same = L.words.size() == o.size() && o.size() == nw.size();
             for (size_t j = 0; same && j < o.size(); j++) same = L.words[j].text == o[j];
@@ -633,9 +720,16 @@ static bool run_page_out(Core& C, const u8* rgb, int W, int H, bool limits, Page
         L.script = it->script;
         L.hw_score = py_round(it->hw, 3);
         L.score = py_round(it->r->score, 4);
+        if (it->japanese) {
+            L.text = lex_dots(L.text);
+        }
+        if (C.mode.lexicon && it->script == 1) lex_words(L.text, L.words);
+        if (C.mode.lexicon && it->prof == C.M.script_profile[2]) unsplit_punct(it->P->v, ((NPage*)page)->L[(size_t)it->i].rid, L.text, L.words);
         lines.push_back(&L);
         if (!L.words.empty()) angles.push_back(it->angle);
     }
+    if (C.mode.lexicon && !cs_page(C, page, ol)) return false;
+    phase_end.end();
     double angle = page_angle(angles);
     reading_order(lines, angle);
     out.angle = angle;

@@ -5,7 +5,7 @@ only. Needs the model folder made from your own oneocr.onemodel (not shipped).
     python selftest/selftest.py MODEL_DIR [--keep]
 
 Checks, in this order:
-  1. oneocr_cli (bin/) on images/ in the default mode and in the accents mode, against expected.json;
+  1. oneocr_cli (bin/) on images/ in the default, accents and best modes, against expected.json;
   2. the Python binding (sdk/python/oneocr.py, through the C API) on images/en_small_line.ppm, 3 runs in one engine
      (results must not change between runs), an image below the 50 px limit (must be an error, not a crash), and
      a model folder that does not exist (must be an error);
@@ -85,7 +85,7 @@ def main(argv):
                         "python": platform.python_version()},
            "expected_from": exp.get("made_with"), "checks": [], "images": {}}
     bad = 0
-    for mode, extra in (("default", []), ("accents", ["--accents"])):
+    for mode, extra in (("default", []), ("accents", ["--accents"]), ("best", ["--best"])):
         got, rc, err, secs = run_cli(model, imgs, extra)
         rep["checks"].append({"check": f"oneocr_cli {mode}", "exit": rc, "seconds": round(secs, 2),
                               "stderr": err if rc else ""})

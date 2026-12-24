@@ -32,6 +32,23 @@ async function modelFiles(input) {
   return [manifest, take("config.pb"), ...parsed.resources.map(r => take("resources/" + r.file, r.size))];
 }
 
+// The word lists of the modes "best" and "lexicon": from the picked folder, or else wordlists/ next to this file
+async function wordLists(input, modes) {
+  const names = ["lexicon.oolx", "wordseq.oolx"], out = [];
+  const on = ["best", "lexicon"].some(k => modes[k] !== undefined && String(modes[k]) !== "0");
+  for (const name of names) {
+    const item = Array.from(input).find(f => (f.rel ?? f.webkitRelativePath?.split("/").slice(1).join("/")) === name);
+    if (item) {
+      out.push({ rel: name, data: item.rel === undefined ? item : item.data });
+    } else if (on) {
+      const reply = await fetch(new URL("./wordlists/" + name, import.meta.url));
+      if (!reply.ok) throw new Error("Missing wordlists/" + name + ". Host it with the SDK, or add it to the model folder.");
+      out.push({ rel: name, data: await reply.blob() });
+    }
+  }
+  return out;
+}
+
 export async function createOCR(input, { threads = Math.min(navigator.hardwareConcurrency || 4, 4), modes = {} } = {}) {
   if (!Number.isInteger(threads) || threads < 1 || threads > 16) {
     throw new RangeError("Choose a thread count between 1 and 16.");
@@ -50,6 +67,6 @@ export async function createOCR(input, { threads = Math.min(navigator.hardwareCo
   if (roles !== "all" && !roles.split(",").every(role => ["det", "cls", "rec", "rej", "conf", "lay"].includes(role))) {
     throw new Error("Use 'all' or a comma-separated list of det,cls,rec,rej,conf,lay.");
   }
-  const files = await modelFiles(input);
+  const files = [...await modelFiles(input), ...await wordLists(input, modes)];
   return OneOCR.create({ files, engine: "gpu", threads, modes: { ...modes, webgpu: roles } });
 }

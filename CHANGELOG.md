@@ -2,6 +2,35 @@
 
 All notable changes to OneOCR standalone. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — 2026-12-24
+
+The default mode is unchanged: it returned the same results as 1.0.0 on every image compared.
+
+### Added
+
+- **`best` mode** (`--best`): the most accurate reading. It turns on `accents`, `lexicon`, `smalltext` and `sizefix`. With
+  `--crop --best` it reads single words and lines. Scores and cost are in [`BENCHMARKS.md`](BENCHMARKS.md#best-accuracy-mode).
+- **`lexicon` mode** (`--lexicon`): doubtful lines are read by several of the model's own recognizers, from several crops,
+  and settled with word lists. It covers printed and handwritten Latin text, Japanese and Chinese.
+- **`smalltext` mode** (`--smalltext`): a page of very small text is detected again on an enlarged image.
+- With `--crop --best`: stacked letters, slanted and curved words, crops that hold two rows of text, and ruled form lines.
+- `wordlists/` in every package: `lexicon.oolx` (CC BY-SA 4.0, from wordfreq) and `wordseq.oolx` (ODC-BY 1.0, counted from
+  FineWeb). The engine finds them next to its library, so an existing `model/` folder works as it is.
+- The Python binding takes `best=True`, `lexicon=True` and `smalltext=True`. The browser SDKs take `modes: { best: "1" }`.
+- A **Best accuracy** checkbox in both browser demos and in the Chrome / Edge extension.
+- The self-test also checks the `best` mode.
+- A release workflow that starts every desktop package on its own system, Windows ARM64 and macOS included, before publishing.
+
+### Changed
+
+- **Try an image** in the Windows setup app now uses the best accuracy mode.
+- The CMake helper `oneocr_stage_runtime` also copies `wordlists/` beside the executable.
+
+### Compatibility
+
+- The C API and the JSON format have not changed. `oc_set_mode` accepts three more names.
+- No new model files. The same extracted `model/` folder works with 1.0.0 and 1.1.0.
+
 ## SDK distribution for 1.0.0
 
 - The full source download includes all eight prebuilt SDK archives plus SHA-256 checksums.

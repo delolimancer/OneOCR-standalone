@@ -9,7 +9,7 @@ The [public header](../include/oneocr_core.h) defines the following calls.
 ```c
 void* oc_create(const char* model_dir, const char* ort_library, int threads);   // NULL: oc_last_error()
 int   oc_set_threads(void* h, int threads, int det_threads);
-int   oc_set_mode(void* h, const char* name, const char* value);               // accents / sizefix / crop / ...
+int   oc_set_mode(void* h, const char* name, const char* value);               // best / accents / sizefix / crop / ...
 char* oc_run(void* h, const uint8_t* rgb, int width, int height, int stride);   // JSON, free with oc_free
 void  oc_free(char* s);
 const char* oc_error(void* h);
@@ -38,11 +38,11 @@ The [Python binding](../sdk/python/oneocr.py) uses `ctypes`. It accepts RGB byte
 
 Every desktop package has a `selftest/` directory. Run the checks from the package root.
 
-- `python selftest/selftest.py model` OCRs synthetic pages in the default and accents modes. It compares the results with the
+- `python selftest/selftest.py model` OCRs synthetic pages in the default, accents and best modes. It compares the results with the
   Windows x64 build's and checks the Python binding. The pages cover Latin, Vietnamese, Chinese, Japanese, Korean
   and Cyrillic text, plus rotated, inverted and JPEG pages.
 - `python selftest/runtime_check.py` needs no model folder. It checks that the library, ONNX Runtime and the system ICU load.
 - `selftest/selftest.ps1` (Windows) needs no Python.
 
-The [GitHub Actions template](ci/github-actions-runtime-check.yml) runs `runtime_check.py` on hosted runners for
-every desktop platform. It is not enabled and never uploads models.
+The [release workflow](../.github/workflows/release.yml) runs `runtime_check.py` on hosted runners for every desktop
+platform before it publishes a release. The runners have no model.

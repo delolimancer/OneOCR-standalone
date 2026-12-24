@@ -6,7 +6,7 @@ import shutil
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = "oneocr-1.0.0-nomodel-wasm"
+PACKAGE = "oneocr-1.1.0-nomodel-wasm"
 APP = ("manifest.json", "sw.js", "offscreen.html", "offscreen.js", "options.html",
        "options.js", "opfs.js", "popup.html", "popup.js")
 
@@ -31,7 +31,7 @@ def main():
             (out / name).write_bytes(data)
         for member in sdk.namelist():
             rel = member.split("/", 1)[1]
-            if rel in ("LICENSE", "THIRD_PARTY_NOTICES.md") or rel.startswith("licenses/"):
+            if rel in ("LICENSE", "THIRD_PARTY_NOTICES.md") or rel.startswith(("licenses/", "wordlists/")):
                 dest = out / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(sdk.read(member))

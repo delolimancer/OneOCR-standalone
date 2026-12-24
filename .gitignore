@@ -51,11 +51,11 @@ __pycache__/
 selftest_report.json
 
 # Only the eight reviewed SDK downloads are versioned.
-!/packages/oneocr-1.0.0-nomodel-win-x64.zip
-!/packages/oneocr-1.0.0-nomodel-win-arm64.zip
-!/packages/oneocr-1.0.0-nomodel-linux-x64.tar.gz
-!/packages/oneocr-1.0.0-nomodel-linux-arm64.tar.gz
-!/packages/oneocr-1.0.0-nomodel-macos-x64.tar.gz
-!/packages/oneocr-1.0.0-nomodel-macos-arm64.tar.gz
-!/packages/oneocr-1.0.0-nomodel-wasm.zip
-!/packages/oneocr-1.0.0-nomodel-webgpu.zip
+!/packages/oneocr-1.1.0-nomodel-win-x64.zip
+!/packages/oneocr-1.1.0-nomodel-win-arm64.zip
+!/packages/oneocr-1.1.0-nomodel-linux-x64.tar.gz
+!/packages/oneocr-1.1.0-nomodel-linux-arm64.tar.gz
+!/packages/oneocr-1.1.0-nomodel-macos-x64.tar.gz
+!/packages/oneocr-1.1.0-nomodel-macos-arm64.tar.gz
+!/packages/oneocr-1.1.0-nomodel-wasm.zip
+!/packages/oneocr-1.1.0-nomodel-webgpu.zip

@@ -38,7 +38,8 @@ function(_oneocr_import_sdk root)
         IMPORTED_LOCATION "${core}"
         ONEOCR_ORT_NAME "${ort_name}"
         INTERFACE_INCLUDE_DIRECTORIES "${root}/include;${root}/sdk/cpp"
-        ONEOCR_RUNTIME_FILES "${core};${ort};${extra}")
+        ONEOCR_RUNTIME_FILES "${core};${ort};${extra}"
+        ONEOCR_WORDLISTS "${root}/wordlists")
     if(WIN32)
         set_property(TARGET OneOCR::Core PROPERTY IMPORTED_IMPLIB "${implib}")
     endif()
@@ -56,6 +57,13 @@ function(oneocr_stage_runtime app)
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${realpath}" "$<TARGET_FILE_DIR:${app}>/${name}"
             VERBATIM)
     endforeach()
+    # The word lists of the optional modes "best" and "lexicon".
+    get_target_property(lists OneOCR::Core ONEOCR_WORDLISTS)
+    if(EXISTS "${lists}/lexicon.oolx")
+        add_custom_command(TARGET "${app}" POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${lists}" "$<TARGET_FILE_DIR:${app}>/wordlists"
+            VERBATIM)
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_property(TARGET "${app}" APPEND PROPERTY BUILD_RPATH "$ORIGIN")
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")

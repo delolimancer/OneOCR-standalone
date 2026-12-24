@@ -6,9 +6,12 @@ function b64(buf) {
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
   return btoa(s);
 }
+const best = document.getElementById("best");  // the checkbox keeps its state for the next images
+best.checked = localStorage.getItem("best") === "1";
+best.addEventListener("change", () => localStorage.setItem("best", best.checked ? "1" : "0"));
 async function ocr(buf) {
   st("reading…");
-  const r = await chrome.runtime.sendMessage({ target: "sw", type: "ocr", b64: b64(buf) });
+  const r = await chrome.runtime.sendMessage({ target: "sw", type: "ocr", b64: b64(buf), modes: best.checked ? { best: "1" } : {} });
   if (r.error) return st("error: " + r.error);
   st(`${r.result.lines.length} lines, ${r.ms.toFixed(0)} ms`);
   document.getElementById("out").textContent = r.result.lines.map((l) => l.text).join("\n");

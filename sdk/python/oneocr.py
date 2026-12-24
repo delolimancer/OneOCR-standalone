@@ -11,8 +11,10 @@ Library lookup: lib= / ort= arguments, else ONEOCR_CORE_LIB / ONEOCR_ORT_LIB, el
 (lib/ or bin/ of the release package this file is in, sdk/python/: oneocr_core.<ext> and the ONNX
 Runtime library shipped with it; or ../lib, lib/ or the folder of this file). Linux: when no system ICU loads, the
 libicuuc.so.72 shipped in lib/ is used (ONEOCR_ICU_LIB, if set, comes first).
-Modes (all off by default = oneocr.dll's behaviour): OneOCR(dir, accents=True, sizefix="1", crop=True, ...), or
-ocr.set_mode("accents", "1"). One run at a time per OneOCR object (it already uses every core)."""
+Modes (all off by default = oneocr.dll's behaviour): OneOCR(dir, best=True) for the most accurate reading (accents +
+lexicon + smalltext + sizefix), or one by one: OneOCR(dir, accents=True, lexicon=True, smalltext=True, sizefix="1"),
+crop=True for word / line crops, or ocr.set_mode("accents", "1"). best and lexicon use the word lists of the package
+(wordlists/) or of the model folder. One run at a time per OneOCR object (it already uses every core)."""
 import ctypes
 import glob
 import json
@@ -78,7 +80,7 @@ def _ort_names():
 
 class OneOCR:
     def __init__(self, model_dir, lib=None, ort=None, threads=0, accents=False, sizefix=None, crop=False,
-                 crop_fallback=None):
+                 crop_fallback=None, best=False, lexicon=False, smalltext=False):
         path = lib or _find(_core_names(), "ONEOCR_CORE_LIB")
         if not path:
             raise OneOCRError("oneocr_core library not found (lib=, ONEOCR_CORE_LIB)")
@@ -98,8 +100,9 @@ class OneOCR:
         if not self._h:
             raise OneOCRError((L.oc_last_error() or b"").decode("utf-8", "replace"))
         self._lock = threading.Lock()
-        for name, v in (("accents", "1" if accents else None), ("sizefix", sizefix), ("crop", "1" if crop else None),
-                        ("crop_fallback", crop_fallback)):
+        for name, v in (("best", "1" if best else None), ("accents", "1" if accents else None),
+                        ("lexicon", "1" if lexicon else None), ("smalltext", "1" if smalltext else None),
+                        ("sizefix", sizefix), ("crop", "1" if crop else None), ("crop_fallback", crop_fallback)):
             if v is not None:
                 self.set_mode(name, v)
 

@@ -1,4 +1,4 @@
-# OneOCR standalone 1.0.0 — quick start
+# OneOCR standalone 1.1.0 — quick start
 
 This guide covers every package: Windows, Linux, macOS, the browser, the Chrome / Edge extension, Python, C and C++.
 What was tested on each platform is in [`SUPPORT.md`](SUPPORT.md).
@@ -10,11 +10,11 @@ On the tested installation it was under `C:\Program Files\WindowsApps\Microsoft.
 
 ### Windows desktop
 
-1. Extract **all** files from the Windows ZIP to a writable folder. Keep `bin/` and `selftest/` next to Setup.
+1. Extract **all** files from the Windows ZIP to a writable folder. Keep `bin/`, `selftest/` and `wordlists/` next to Setup.
 2. Double-click **`OneOCR-Setup.exe`**. Choose the original file or drag it onto the window.
 3. The app extracts the files locally and checks their SHA-256 hashes after writing them. It runs the bundled CLI
    against a sample image and expects “Small single line 42”. Only then does it publish the new `model/` folder.
-4. Click **Try an image** to read your own image, then **Copy text**. You can also drop an image into the ready window.
+4. Click **Try an image** to read your own image with the best accuracy mode, then **Copy text**. You can also drop an image into the ready window.
    **Open model folder** shows the directory you can reuse in the SDK, web demo or extension.
 
 Setup works offline and needs neither Python nor administrator privileges. You can switch between English and
@@ -42,34 +42,35 @@ path in both the extraction and OCR commands. On a public web host, publish only
 
 ### Check downloads
 
-Compare your archive with the matching entry in the [release checksums](https://github.com/delolimancer/OneOCR-standalone/blob/v1.0.0/SHA256SUMS). Each desktop and web package also has an internal
+Compare your archive with the matching entry in the [release checksums](https://github.com/delolimancer/OneOCR-standalone/blob/v1.1.0/SHA256SUMS). Each desktop and web package also has an internal
 `SHA256SUMS` for the shipped files.
 
 ```sh
-sha256sum oneocr-1.0.0-nomodel-linux-x64.tar.gz
-shasum -a 256 oneocr-1.0.0-nomodel-macos-arm64.tar.gz
+sha256sum oneocr-1.1.0-nomodel-linux-x64.tar.gz
+shasum -a 256 oneocr-1.1.0-nomodel-macos-arm64.tar.gz
 ```
 
 ```powershell
-Get-FileHash oneocr-1.0.0-nomodel-win-x64.zip -Algorithm SHA256
+Get-FileHash oneocr-1.1.0-nomodel-win-x64.zip -Algorithm SHA256
 ```
 
 ## 2. Windows (x64, ARM64)
 
-Status: x64 REGRESSION VERIFIED. ARM64 BUILD VERIFIED, runtime UNVERIFIED (never run).
+Status: x64 REGRESSION VERIFIED. ARM64 BUILD VERIFIED, runtime UNVERIFIED (it starts, but has never read an image).
 
 Requirements:
 - Windows 10 version 1903 or later (it provides ICU).
 - The package includes the Visual C++ runtime DLLs in `bin/`. The native Setup app and CLI need no Python.
 
 ```
-Expand-Archive oneocr-1.0.0-nomodel-win-x64.zip -DestinationPath .
-cd oneocr-1.0.0-nomodel-win-x64
+Expand-Archive oneocr-1.1.0-nomodel-win-x64.zip -DestinationPath .
+cd oneocr-1.1.0-nomodel-win-x64
 .\OneOCR-Setup.exe                         # select the file and complete setup once
 bin\oneocr_cli.exe model page.png                     # JSON, one object per image
 bin\oneocr_cli.exe --text model page.png              # text only
 bin\oneocr_cli.exe model --list images.txt            # many images in one process (one path per line)
-bin\oneocr_cli.exe --accents model page.png           # an improved mode (off by default)
+bin\oneocr_cli.exe --best model page.png              # best accuracy, slower (off by default)
+bin\oneocr_cli.exe --crop --best model word.png       # one cropped word or line
 ```
 
 `onnxruntime.dll` and the Visual C++ runtime DLLs sit next to the executable in `bin/`.
@@ -99,11 +100,12 @@ Requirements:
   `ONEOCR_ICU_LIB=<package>/lib/libicuuc.so.72` on a machine without ICU.
 
 ```
-tar xzf oneocr-1.0.0-nomodel-linux-x64.tar.gz
-cd oneocr-1.0.0-nomodel-linux-x64
+tar xzf oneocr-1.1.0-nomodel-linux-x64.tar.gz
+cd oneocr-1.1.0-nomodel-linux-x64
 # Prepare the model here as in section 1, or point the engine at your existing folder.
 ./oneocr model page.png
 ./oneocr --text model page.png
+./oneocr --best --text model page.png      # best accuracy, slower (off by default)
 python3 selftest/selftest.py model
 ```
 
@@ -117,7 +119,7 @@ allocation can fail.
 
 ## 4. macOS (Intel, Apple Silicon)
 
-Status: BUILD VERIFIED, runtime UNVERIFIED (never run on a Mac). Run the self-test first.
+Status: BUILD VERIFIED, runtime UNVERIFIED (it starts, but has never read an image on a Mac). Run the self-test first.
 
 Requirements:
 - macOS 14.0 or later on Apple Silicon, 13.4 or later on Intel. The shipped ONNX Runtime builds need these versions.
@@ -126,8 +128,8 @@ Requirements:
 The binaries are not notarized. The Apple Silicon binary is ad-hoc signed.
 
 ```
-tar xzf oneocr-1.0.0-nomodel-macos-arm64.tar.gz
-cd oneocr-1.0.0-nomodel-macos-arm64
+tar xzf oneocr-1.1.0-nomodel-macos-arm64.tar.gz
+cd oneocr-1.1.0-nomodel-macos-arm64
 # Prepare the model here as in section 1, or point the engine at your existing folder.
 ./oneocr model page.png
 python3 selftest/selftest.py model
@@ -135,7 +137,7 @@ python3 selftest/selftest.py model
 
 ## 5. Browser
 
-Unpack `oneocr-1.0.0-nomodel-wasm.zip` for CPU or `oneocr-1.0.0-nomodel-webgpu.zip` for experimental GPU recognition.
+Unpack `oneocr-1.1.0-nomodel-wasm.zip` for CPU or `oneocr-1.1.0-nomodel-webgpu.zip` for experimental GPU recognition.
 Run `python serve.py` in that folder. Open <http://127.0.0.1:8765/>, choose the extracted model folder and an image, and click **Read image**.
 The model and images stay local. The demo uses a local web server. Your own app can serve the SDK files without Python.
 Use `createOCR` from `sdk.js` as shown in the browser package README. For the GPU package use a browser with WebGPU and WebAssembly JSPI and enable cross-origin isolation.
@@ -188,11 +190,29 @@ next to your executable; Linux and macOS, keep `lib/` where the rpath points. Pa
 C++: `sdk/cpp/oneocr.hpp` is a header-only C++17 RAII wrapper (`oneocr::Engine`) that throws `oneocr::Error` (a
 `std::runtime_error`) instead of returning NULL. Build it like the C example, with `-std=c++17` (MSVC: `/EHsc /std:c++17`).
 
-## 9. Errors
+## 9. Best accuracy
+
+`--best` turns on every option that reads better: `--accents`, `--lexicon`, `--smalltext` and `--sizefix`. Add `--crop`
+when the image is a single word or line. See the [scores and the cost](BENCHMARKS.md#best-accuracy-mode).
+
+| Where | How |
+|---|---|
+| CLI | `--best` |
+| C | `oc_set_mode(handle, "best", "1")` before the first image |
+| C++ | `engine.set_mode("best", "1")` |
+| Python | `OneOCR("model", best=True)` |
+| Browser | `createOCR(files, { modes: { best: "1" } })` |
+
+The mode reads two word lists from `wordlists/` in the package. A `model/` folder made with 1.0.0 works as it is. When
+you ship the library in your own app, keep `wordlists/` next to it, or put both `.oolx` files into the model folder.
+They have their own licenses, listed in [`wordlists/README.md`](wordlists/README.md).
+
+## 10. Errors
 
 | Message | Meaning |
 |---|---|
 | `image size WxH outside 50..10000` | The default mode refuses such images, as the DLL does. Use `--sizefix`. |
+| `lexicon mode: cannot read ...lexicon.oolx` | `--best` and `--lexicon` need the word lists. Keep the package's `wordlists/` folder next to `bin/` or `lib/`. |
 | `cannot read manifest.json` | Run the extractor first and pass the directory that contains `manifest.json`. |
 | `... bad_alloc` / `bad allocation` | Out of memory during a page. The handle stays usable. |
 | `a model could not be loaded (out of memory?): create a new handle` | Destroy the handle and create a new one. |

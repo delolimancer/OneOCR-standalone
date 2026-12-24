@@ -15,7 +15,8 @@ function cstr(s) {
   return p;
 }
 
-// improved modes (off by default, not the DLL's behaviour): {accents: "0"|"1", sizefix: "0"|"1"|"asis"|"scaleN"|"padN",
+// improved modes (off by default, not the DLL's behaviour): {best: "0"|"1", accents: "0"|"1",
+// lexicon: "0"|"1", smalltext: "0"|"1", sizefix: "0"|"1"|"asis"|"scaleN"|"padN",
 // crop: "0"|"1", crop_fallback: "<confidence>"} -> oc_set_mode
 function setModes(modes) {
   for (const [name, value] of Object.entries(modes || {})) {

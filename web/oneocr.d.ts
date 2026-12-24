@@ -31,7 +31,10 @@ export interface OcrResult {
 
 /** Improved modes, all off by default (default = oneocr.dll's results). */
 export interface OcrModes {
+  best?: "0" | "1";        // accents + lexicon + smalltext + sizefix: the most accurate reading
   accents?: "0" | "1";
+  lexicon?: "0" | "1";     // needs lexicon.oolx in the model folder, uses wordseq.oolx there
+  smalltext?: "0" | "1";
   sizefix?: string;        // "0" | "1" | "asis" | "scaleN" | "padN"
   crop?: "0" | "1";
   crop_fallback?: string;  // EXPERIMENTAL: a line confidence, e.g. "0.5"

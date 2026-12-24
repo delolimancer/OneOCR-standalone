@@ -3,7 +3,8 @@
 // Requests (from the service worker, target "offscreen"):
 //   {type: "status", threads?}         load the engine if needed; its load info, modes, pending requests
 //   {type: "ocr", b64, modes?, threads?} OCR one encoded image; modes = the improved modes for this request
-//                                      ({accents, sizefix, crop, crop_fallback}; omitted ones are off = the DLL's
+//                                      ({best, accents, lexicon, smalltext, sizefix, crop, crop_fallback}; omitted
+//                                      ones are off = the DLL's
 //                                      behaviour), applied before the run and kept until a request asks otherwise
 //   {type: "cancel"}                   stop the running request and drop the queued ones (they reply {error:
 //                                      "cancelled"}): the worker is terminated, its memory freed; the next request
@@ -14,7 +15,9 @@ let gen = 0;          // worker generation: a terminated worker's late messages 
 let epoch = 0;        // cancel epoch: queued requests from before a cancel are dropped
 let queue = Promise.resolve();
 const DOC_STARTED = Date.now();  // (in status: a recreated offscreen document has a new value)
-const DEFAULT_MODES = { accents: "0", sizefix: "0", crop: "0", crop_fallback: "0" };
+const DEFAULT_MODES = { best: "0", accents: "0", lexicon: "0", smalltext: "0", sizefix: "0", crop: "0", crop_fallback: "0" };
+const LISTS = ["lexicon.oolx", "wordseq.oolx"];  // word lists of the modes best and lexicon, packaged in wordlists/
+let lists = false;    // the engine was started with them
 const waiting = new Map();
 
 function dropWorker(reason) {
@@ -36,7 +39,7 @@ function call(msg, transfer) {
   });
 }
 
-async function readModel() {
+async function readModel(withLists) {
   const root = await navigator.storage.getDirectory();
   let dir;
   try { dir = await root.getDirectoryHandle("model"); } catch { throw new Error("no model: import the model folder in the options page"); }
@@ -49,11 +52,17 @@ async function readModel() {
   }
   await walk(dir, "");
   if (!files.some((f) => f.rel === "config.pb")) throw new Error("no model: import the model folder in the options page");
+  if (withLists)
+    for (const rel of LISTS)
+      if (!files.some((f) => f.rel === rel))
+        files.push({ rel, data: await (await fetch(chrome.runtime.getURL("wordlists/" + rel))).blob() });
   return files;
 }
 
-function ensureEngine(threads) {
+function ensureEngine(threads, withLists) {
+  if (loading && withLists && !lists) dropWorker("restarted with the word lists");  // (requests run one at a time)
   if (loading) return loading;
+  lists = !!withLists;
   const g = gen, w = worker = new Worker("worker.js", { type: "module" });
   w.onmessage = (ev) => {
     if (g !== gen) return;
@@ -64,7 +73,7 @@ function ensureEngine(threads) {
   w.onerror = (ev) => { if (g === gen) dropWorker("engine worker failed: " + (ev.message || "error")); };
   const p = (async () => {
     const t0 = performance.now();
-    const files = await readModel();
+    const files = await readModel(withLists);
     const tRead = performance.now();
     if (g !== gen) throw new Error("cancelled");
     const loaded = await new Promise((resolve) => {
@@ -83,10 +92,10 @@ function ensureEngine(threads) {
 }
 
 async function ocr(msg) {
-  await ensureEngine(msg.threads);
-  if (!worker || !modes) return { error: "cancelled" };
   const want = { ...DEFAULT_MODES };
   for (const [k, v] of Object.entries(msg.modes || {})) want[k] = String(v);
+  await ensureEngine(msg.threads, want.best !== "0" || want.lexicon !== "0");
+  if (!worker || !modes) return { error: "cancelled" };
   const diff = Object.fromEntries(Object.entries(want).filter(([k, v]) => modes[k] !== v));
   if (Object.keys(diff).length) {
     const r = await call({ type: "modes", modes: diff });

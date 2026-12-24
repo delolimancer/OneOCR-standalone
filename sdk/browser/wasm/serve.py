@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 HERE = Path(__file__).resolve().parent
 ASSETS = {name: HERE / name for name in (
     "index.html", "sdk.js", "oneocr.js", "worker.js",
+    "wordlists/lexicon.oolx", "wordlists/wordseq.oolx",
     "oneocr.mjs", "oneocr.wasm", "oneocr_st.mjs", "oneocr_st.wasm",
 )}
 

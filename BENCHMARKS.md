@@ -1,15 +1,16 @@
 # Microsoft OneOCR and OneOCR Standalone
 
-[Project overview](README.md) · [Platform coverage](SUPPORT.md) · [Download the SDKs](https://github.com/delolimancer/OneOCR-standalone/releases/tag/v1.0.0)
+[Project overview](README.md) · [Platform coverage](SUPPORT.md) · [Download the SDKs](https://github.com/delolimancer/OneOCR-standalone/releases/tag/v1.1.0)
 
-This report compares the original Windows Snipping Tool implementation (`oneocr.dll`) with the C++ port in v1.0.0. Both used the same [OneOCR model](README.md#quick-start). The Windows x64 SDK ships the same `oneocr_core.dll` and ONNX Runtime binaries used in the release benchmark.
+This report compares the original Windows Snipping Tool implementation (`oneocr.dll`) with the C++ port in v1.0.0. The default mode of v1.1.0 returns the same results. It also covers the new [best accuracy mode](#best-accuracy-mode) of v1.1.0. Both implementations used the same [OneOCR model](README.md#quick-start). The DLL comparison ran the `oneocr_core.dll` and ONNX Runtime binaries of the v1.0.0 Windows x64 SDK.
 
 | Question | Evidence |
 | --- | --- |
 | [How fast is the port?](#windows-x64-performance) | 250 images, 25 datasets, four warm runs per implementation |
 | [How closely does it reproduce the DLL?](#output-agreement) | 20,160 images with results from both implementations |
 | [How well does it read the labeled text?](#recognition-quality) | Scores against ground truth on the same 23 datasets |
-| [When do the optional modes help?](#optional-modes) | Matched samples for diacritics and 11,299 word and line crops |
+| [How accurate is `--best`?](#best-accuracy-mode) | 25 datasets against the best other engine on the same images |
+| [When do the other optional modes help?](#other-optional-modes) | Matched samples for diacritics and 11,299 word and line crops |
 | [Which browser build should I use?](#browser-performance) | Two rounds on 55 images in Chrome |
 
 ## Windows x64 performance
@@ -132,7 +133,92 @@ On OmniDocBench, the port found more reference text. Recall rose from 92.622 to 
 
 The ground-truth scores above use the original DLL benchmark’s scoring rules. The release tests reproduced the scored native outputs across RC2, RC6 and RC7. The final RC7 signatures were also checked directly against the saved DLL results. The separate 21,520-image regression set adds ROBUST and XFUND-ja-lines and uses the project's Python implementation as the reference. See [the support matrix](SUPPORT.md#accuracy) for cross-platform comparisons.
 
-## Optional modes
+## Best accuracy mode
+
+`--best`, new in 1.1.0, reads doubtful text again. It turns on `--accents`, `--lexicon`, `--smalltext` and `--sizefix`. For images that are a single word or line, use `--crop --best`.
+
+**It uses no new model and no training.** Microsoft's model file holds nine recognizers. Where the default one is unsure, `--best` asks the others that know the same letters, tries a few different crops of the line, and lets word lists settle what is left.
+
+### Against the best other engine
+
+Every row compares the same images. "Other engine" is the one with the highest score among all engines that read the whole sample. **Δ is `--best` minus that engine.** Bold marks a 95% interval that excludes zero (400 paired bootstrap samples, no correction for multiple comparisons).
+
+**Pages** · token F1
+
+| Dataset | Images | Default | `--best` | Other engine | Score | Δ [95% interval] |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| CORD | 40 | 95.41 | **95.86** | docTR (CPU) | 92.36 | +3.50 [+1.76, +5.34] |
+| ROBUST | 180 | 92.54 | **94.62** | SumoOCR tiny (CPU) | 92.04 | +2.58 [+1.89, +3.34] |
+| FUNSD | 40 | 92.97 | **95.02** | PaddleOCR (GPU) | 92.47 | +2.55 [+1.81, +3.19] |
+| XFUND-it | 25 | 97.07 | **97.63** | SumoOCR tiny (CPU) | 95.97 | +1.65 [+0.24, +3.22] |
+| SROIE | 40 | 95.47 | **96.03** | PaddleOCR (GPU) | 94.55 | +1.48 [+0.94, +2.07] |
+| XFUND-pt | 25 | 96.44 | **97.93** | SumoOCR tiny (CPU) | 96.55 | +1.38 [+0.65, +2.33] |
+| XFUND-de | 25 | 97.26 | 97.84 | SumoOCR tiny (CPU) | 96.96 | +0.88 [−1.49, +3.38] |
+| XFUND-ja | 25 | 98.32 | **98.77** | PaddleOCR (GPU) | 98.01 | +0.76 [+0.42, +1.11] |
+| XFUND-fr | 25 | 91.50 | **95.22** | PaddleOCR (GPU) | 94.60 | +0.62 [+0.07, +1.19] |
+| XFUND-es | 25 | 97.91 | **98.76** | PaddleOCR v5 server (GPU) | 98.33 | +0.43 [+0.09, +0.77] |
+| XFUND-zh | 25 | 98.60 | 98.66 | PaddleOCR (GPU) | 98.64 | +0.02 [−0.22, +0.34] |
+| OmniDocBench | 60 | 96.27 | 97.07 | PaddleOCR (GPU) | 97.29 | −0.22 [−0.68, +0.07] |
+| ScreenParse | 39 | 65.64 | 66.03 | SumoOCR tiny (CPU) | 66.55 | −0.52 [−3.55, +2.41] |
+
+**Cropped words and lines** · word accuracy, and 100 − character error rate for IAM and XFUND-ja-lines
+
+| Dataset | Images | Default | `--crop --best` | Other engine | Score | Δ [95% interval] |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| IC15w | 150 | 64.67 | 88.67 | PP-OCRv6 medium, recognizer only | 86.00 | +2.67 [−0.67, +6.67] |
+| IAM | 150 | 71.27 | **92.22** | PaddleOCR v6 small (CPU) | 88.36 | +3.87 [+2.25, +5.75] |
+| SVTP | 150 | 73.33 | 94.00 | PP-OCRv6 medium, recognizer only | 90.67 | +3.33 [−1.33, +8.00] |
+| XFUND-ja-lines | 300 | 85.89 | **97.88** | Hayai, Japanese only (GPU) | 96.41 | +1.47 [+0.06, +2.83] |
+| IC13 | 150 | 86.67 | 98.00 | PP-OCRv6 medium, recognizer only | 97.33 | +0.67 [−1.33, +2.67] |
+| SVT | 150 | 85.33 | 95.33 | PP-OCRv6 medium, recognizer only | 92.67 | +2.67 [−1.33, +6.67] |
+| IIIT5K | 150 | 89.33 | 94.67 | PP-OCRv6 medium, recognizer only | 95.33 | −0.67 [−4.00, +2.00] |
+
+- `--best` was clearly ahead on 11 of these 20 samples. No engine was clearly ahead of it.
+- Three scores are lower than the other engine's: OmniDocBench (0.22 points), ScreenParse (0.52) and IIIT5K (0.67, one word in 150).
+- On OmniDocBench the gap comes from pages of handwritten Chinese notes. The model has one recognizer for Chinese, and it was made for printed text.
+- "Recognizer only" means PP-OCRv6 medium without its page detector, the strongest setup we found for cropped words. It read the original crops, as `--crop --best` did. The default mode and the engines with a page detector read resized and padded copies.
+- Reading the IAM lines as pages, without `--crop`, gives 91.85.
+
+**Five more page datasets.** The original images of the comparison were no longer available, so these rows use other images of the same datasets and compare `--best` with the default mode only.
+
+| Dataset | Images | Default | `--best` | Change |
+| --- | ---: | ---: | ---: | ---: |
+| ICDAR2015 | 49 | 74.30 | 81.12 | +6.82 |
+| VinText | 50 | 78.73 | 82.93 | +4.19 |
+| HierText | 50 | 84.34 | 88.12 | +3.78 |
+| TextOCR | 50 | 75.77 | 79.22 | +3.45 |
+| CC-OCR | 49 | 84.60 | 85.56 | +0.95 |
+
+### How far to trust these numbers
+
+The settings were chosen on other images of the same datasets. The images above were scored after each development round, and twice a fault seen there led to a fix. So this is not a blind test. The table below uses a third set of images, held back from choosing the settings and checked after each round.
+
+| Held-back images | Default | `--crop --best` | PP-OCRv6 small | PP-OCRv6 medium |
+| --- | ---: | ---: | ---: | ---: |
+| IC15w · 500 words | 70.80 | **88.20** | 79.80 | 83.00 |
+| IIIT5K · 500 words | 92.80 | **98.80** | 98.20 | 98.60 |
+| IC13 · 266 words | 91.73 | **99.25** | 97.37 | 98.50 |
+| IAM · 300 handwritten lines | 65.76 | **91.80** | 85.56 | 82.65 |
+| XFUND-ja-lines · 300 lines | 83.59 | **98.85** | 95.99 | 96.13 |
+
+Bold marks the highest score. Both PP-OCRv6 columns ran the recognizer only.
+
+### What it costs
+
+Windows 11 x64, Intel Core i5-12400F, warm runs in alternating order.
+
+| Input | Default | `--best` |
+| --- | ---: | ---: |
+| Page, mean of 22 images | 301 ms | 385 ms |
+| Page, CPU cycles | 5.19 billion | 6.32 billion |
+| Cropped word, with `--crop` | 5.9 ms | 13.6 ms |
+| Cropped line, with `--crop` | 28.7 ms | 70.4 ms |
+| First image in a new process | 352 ms | 564 ms |
+| Working set, pages | 568 MB | 642 MB |
+
+On 1,582 crops without any text, `--best` reported text on 8. With `--crop --best` it was 540, because crop mode always assumes that the image is a word or line. Use `--crop` only on images that hold text.
+
+## Other optional modes
 
 These comparisons use the extended benchmark's scorer. Its tokenization and crop scoring can yield slightly different baselines from the original DLL benchmark. Compare columns within each table. All modes use the original model weights.
 

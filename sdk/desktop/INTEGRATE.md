@@ -61,6 +61,11 @@ runtime search path for the final layout. For libraries beside the executable us
 and `@loader_path` on macOS. On Linux without system ICU, set `ONEOCR_ICU_LIB` to the absolute path of
 the packaged `libicuuc.so.72` before the first engine is created.
 
+**Word lists.** The `best` and `lexicon` modes read `lexicon.oolx` and `wordseq.oolx`. The engine looks in the model folder,
+next to its own library, in `wordlists/` beside the library, and in `wordlists/` one folder up, as in this package.
+`oneocr_stage_runtime` copies them into `wordlists/` beside your executable. The default mode does not use them.
+Credit their sources as `wordlists/README.md` asks when you ship them.
+
 ## 4. Call the engine
 
 The C++17 wrapper in `sdk/cpp/oneocr.hpp` manages the handle and returns an owned string. Create one engine
@@ -77,6 +82,8 @@ std::string json = engine.run(rgb, width, height, strideBytes);
 Use interleaved 8-bit RGB pixels in row order. A tightly packed row has `width * 3` bytes.
 Convert BGR, RGBA or encoded image bytes to this format first. By default each side must be
 50–10,000 pixels. To read other sizes, call `engine.set_mode("sizefix", "1")` before recognition.
+For the best accuracy, call `engine.set_mode("best", "1")` once after creating the engine. It includes `sizefix`, takes about
+28% longer per page, and needs the word lists described below.
 The UTF-8 JSON contains `lines[].text`, line and word boxes and `lines[].words[].conf`.
 
 For C or FFI, use `include/oneocr_core.h`. See `sdk/c/example.c` and `sdk/cpp/example.cpp` for executable examples.

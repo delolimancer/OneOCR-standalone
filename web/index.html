@@ -26,7 +26,10 @@ Pick the resulting <code>model</code> folder below.</p>
 </div>
 <div class="row">
   <span>Improved modes (off by default):</span>
+  <label><input id="m_best" type="checkbox"> best reading (all of the next four)</label>
   <label><input id="m_accents" type="checkbox"> Latin accents</label>
+  <label><input id="m_lexicon" type="checkbox"> word list</label>
+  <label><input id="m_smalltext" type="checkbox"> small text</label>
   <label>images &lt;50 / &gt;10000 px: <select id="m_sizefix"><option value="0">reject (DLL)</option>
     <option value="1">scale up to 50 (scale50)</option><option value="pad50">pad up to 50 (pad50)</option>
     <option value="asis">as is (asis)</option></select></label>
@@ -47,8 +50,8 @@ const worker = new Worker("worker.js", { type: "module" });
 let nextId = 1, img = null;
 const params = new URLSearchParams(location.search);
 window.oneocr = { loaded: null, result: null, error: null };  // last state, for automated checks
-// improved modes: the page's controls, or ?accents=1&sizefix=pad50&crop=1&crop_fallback=0.5 (automated checks)
-for (const [k, id] of [["accents", "m_accents"], ["crop", "m_crop"]])
+// improved modes: the page's controls, or ?best=1&accents=1&lexicon=1&smalltext=1&sizefix=pad50&crop=1&crop_fallback=0.5 (automated checks)
+for (const [k, id] of [["best", "m_best"], ["accents", "m_accents"], ["lexicon", "m_lexicon"], ["smalltext", "m_smalltext"], ["crop", "m_crop"]])
   if (params.get(k)) $(id).checked = params.get(k) !== "0";
 if (params.get("sizefix")) {
   const s = $("m_sizefix"), v = params.get("sizefix");
@@ -56,12 +59,14 @@ if (params.get("sizefix")) {
   s.value = v;
 }
 function modes() {
-  const m = { accents: $("m_accents").checked ? "1" : "0", sizefix: $("m_sizefix").value,
+  const on = (id) => ($("m_best").checked || $(id).checked ? "1" : "0");
+  const m = { accents: on("m_accents"), lexicon: on("m_lexicon"), smalltext: on("m_smalltext"),
+              sizefix: $("m_best").checked && $("m_sizefix").value === "0" ? "1" : $("m_sizefix").value,
               crop: $("m_crop").checked ? "1" : "0" };
   if (params.get("crop_fallback")) m.crop_fallback = params.get("crop_fallback");
   return m;
 }
-for (const id of ["m_accents", "m_sizefix", "m_crop"])
+for (const id of ["m_best", "m_accents", "m_lexicon", "m_smalltext", "m_sizefix", "m_crop"])
   $(id).onchange = () => worker.postMessage({ type: "modes", id: nextId++, modes: modes() });
 worker.onmessage = (ev) => {
   const m = ev.data;

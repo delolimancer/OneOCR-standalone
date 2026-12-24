@@ -18,6 +18,8 @@
     label { display: block; font-weight: 650; margin-bottom: 6px }
     input, textarea { background: #f8fafa; padding: 12px; border-radius: 9px; width: 100%; border: 1px solid #ccd9da; font: inherit }
     input { margin-bottom: 18px }
+    .check { font-weight: 500 }
+    .check input { width: auto; margin: 0 8px 18px 0 }
     button, input::file-selector-button { font: inherit; cursor: pointer; font-weight: 600; background: #e3eeed; border: 0; border-radius: 7px; padding: 8px 14px; color: #143c39 }
     input::file-selector-button { margin-right: 14px }
     #run { background: #08604e; color: white; padding: 12px 20px }
@@ -39,6 +41,7 @@
     <input type="file" id="folder" webkitdirectory multiple>
     <label for="image">2. Image</label>
     <input type="file" id="image" accept="image/png,image/jpeg,image/bmp,image/gif,image/webp">
+    <label class="check"><input type="checkbox" id="best"> Best accuracy (slower)</label>
     <div class="row">
       <button id="run" disabled>Read image</button>
       <output id="status" aria-live="polite">Select a folder and an image.</output>
@@ -57,7 +60,7 @@
 
   const get = id => document.getElementById(id);
   const folder = get("folder"), image = get("image"), result = get("result");
-  const run = get("run"), copy = get("copy"), status = get("status");
+  const best = get("best"), run = get("run"), copy = get("copy"), status = get("status");
   let ocr;
   function notify(text, error = false) {
     status.classList.toggle("error", error);
@@ -74,13 +77,14 @@
     ocr = undefined;
     update();
   };
+  best.onchange = folder.onchange;
   image.onchange = update;
   run.onclick = async () => {
-    folder.disabled = image.disabled = run.disabled = copy.disabled = true;
+    folder.disabled = image.disabled = best.disabled = run.disabled = copy.disabled = true;
     result.value = "";
     try {
       notify("Opening your model…");
-      ocr ??= await createOCR(folder.files);
+      ocr ??= await createOCR(folder.files, { modes: best.checked ? { best: "1" } : {} });
       notify("Reading image…");
       const { lines } = await ocr.run(image.files[0]);
       result.value = lines.map(line => line.text).join("\n");
@@ -88,7 +92,7 @@
     } catch (error) {
       notify(error.message || String(error), true);
     } finally {
-      run.disabled = folder.disabled = image.disabled = false;
+      run.disabled = folder.disabled = image.disabled = best.disabled = false;
       copy.disabled = !result.value;
     }
   };

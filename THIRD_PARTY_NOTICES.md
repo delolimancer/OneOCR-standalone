@@ -11,6 +11,8 @@ vendored sources keep their own licence files.
 | ICU | 72.1 | Unicode License V3 | not included | statically linked into the WebAssembly builds; Linux packages also ship an ICU fallback |
 | Emscripten runtime | 4.0.23 | MIT / University of Illinois NCSA | not included | `oneocr*.mjs` |
 | Dawn (emdawnwebgpu) | ONNX Runtime 1.27 dependency | BSD-3-Clause | not included | `oneocr_gpu.*` only (EXPERIMENTAL) |
+| Word list `lexicon.oolx` | adapted from wordfreq 3.1.1 | CC BY-SA 4.0 | `wordlists/` | every archive. Sources and changes: `wordlists/README.md` |
+| Word sequences `wordseq.oolx` | counted from FineWeb and FineWeb-2 | ODC-BY 1.0 | `wordlists/` | every archive. Contains information from FineWeb and FineWeb-2, which are made available under the ODC Attribution License |
 | Visual C++ runtime | 14.52 (x64), 14.44 (ARM64) | Visual Studio redistributable files | not included | Windows builds |
 
 Windows Setup uses Windows CNG. The optional Python extractor uses `pycryptodome`. Microsoft’s `oneocr.onemodel`,

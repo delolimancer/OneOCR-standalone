@@ -40,13 +40,20 @@ ONEOCR_API void* oc_create(const char* model_dir, const char* ort_library, int t
 ONEOCR_API int oc_set_threads(void* h, int threads, int det_threads);
 
 /* Improved modes, all off by default (default = oneocr.dll behaviour). 0 on success, -1 on an error (oc_error).
+ *   "best"           "0" | "1"                       the next four at once: the most accurate reading
  *   "accents"        "0" | "1"                       Latin accent re-read
+ *   "lexicon"        "0" | "1"                       doubtful Latin words are decoded with word lists; with "crop":
+ *                                                    unsure crops are read again. Needs lexicon.oolx and uses
+ *                                                    wordseq.oolx: in the model folder, next to this library, or in
+ *                                                    wordlists/ next to it or next to its folder (ONEOCR_LEXICON_FILE /
+ *                                                    ONEOCR_SEQUENCE_FILE name them directly)
+ *   "smalltext"      "0" | "1"                       a page of small text is detected again at a larger size
  *   "sizefix"        "0" | "1" | "asis" | "scaleN" | "padN"   read images outside the DLL's 50..10000 px limit
  *   "crop"           "0" | "1"                       the image is one word / line crop, read without the detector
  *   "crop_fallback"  confidence                      EXPERIMENTAL: page pipeline below that line confidence
  *   "webgpu"         "0" | "all" | roles             EXPERIMENTAL, WebAssembly + WebGPU build only
- * The ONEOCR_ACCENTS / ONEOCR_SIZEFIX / ONEOCR_CROP / ONEOCR_CROP_FALLBACK / ONEOCR_WEBGPU environment variables set
- * the same at oc_create. */
+ * The ONEOCR_BEST / ONEOCR_ACCENTS / ONEOCR_LEXICON / ONEOCR_SMALLTEXT / ONEOCR_SIZEFIX / ONEOCR_CROP /
+ * ONEOCR_CROP_FALLBACK / ONEOCR_WEBGPU environment variables set the same at oc_create. */
 ONEOCR_API int oc_set_mode(void* h, const char* name, const char* value);
 
 /* OCR one RGB image (3 bytes per pixel, `stride` bytes per row). Returns the JSON result (free it with oc_free), or

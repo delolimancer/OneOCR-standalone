@@ -1,6 +1,12 @@
-# OneOCR standalone 1.0.0 — support matrix
+# OneOCR standalone 1.1.0 — support matrix
 
-For the direct comparison with the original Microsoft OneOCR DLL, see [benchmarks by dataset](BENCHMARKS.md). This page covers the port's platform support and regression tests. The v1.0.0 runtime comes from release candidate 7 (RC7). See [build notes](BUILD.md#release-packages) for packaging details.
+For the direct comparison with the original Microsoft OneOCR DLL, see [benchmarks by dataset](BENCHMARKS.md). This page covers the port's platform support and regression tests. See [build notes](BUILD.md#release-packages) for packaging details.
+
+**What 1.1.0 changes.** It adds the `best`, `lexicon` and `smalltext` modes. The default mode still returns the results of
+1.0.0, so the default-mode figures on this page, measured with 1.0.0, hold for this release. The checks run again for
+1.1.0 are in [Checked for 1.1.0](#checked-for-110).
+
+The 1.0.0 runtime came from release candidate 7 (RC7):
 
 - RC7 is RC6 plus one fix: `oc_destroy` now frees the handle's models and ONNX Runtime sessions. RC6 kept about
   25 MB per destroyed handle.
@@ -12,7 +18,7 @@ The Windows setup utility is a separate addition. Its x64 build was
 tested with a local model, including extraction, OCR and comparison with the Python output.
 The ARM64 utility was cross-built and has not been run on hardware.
 
-**Accepted for 1.0.0:** the release accepts the deviations listed on this page, with their measured sizes:
+**Accepted deviations.** Both releases accept the deviations listed on this page, with their measured sizes:
 - the Windows x64 parity gap with `oneocr.dll` (563 images, inherited from the reference engine);
 - the numerical drift of WebAssembly and Linux ARM64;
 - the small-sample VinText and CC-OCR Arabic deltas of the WebAssembly modes;
@@ -34,6 +40,8 @@ Platforms keep the status they reached in testing. Nothing that has not run is l
 
 ## Platforms
 
+The status labels were reached with 1.0.0.
+
 | Platform | Package | Status | What ran |
 |---|---|---|---|
 | Windows x64 | `win-x64.zip` | REGRESSION VERIFIED | 21,520 images of 25 datasets in every mode, real hardware; clean package test |
@@ -45,6 +53,25 @@ Platforms keep the status they reached in testing. Nothing that has not run is l
 | Browser, WebAssembly CPU | `wasm.zip`, extension from source | REGRESSION VERIFIED (Node: default mode on every image, other modes on samples), RUNTIME VERIFIED (Chrome, Edge, Firefox) | every benchmark image in Node; 55-image set and API checks in three browsers; MV3 extension lifecycle |
 | Browser, WebGPU | `webgpu.zip` (`oneocr_gpu.*`) | EXPERIMENTAL | Chrome / Edge with JSPI + WebGPU; slower than the CPU build on every machine measured. The WebGPU SDK requests GPU recognition explicitly |
 | Safari | — | UNVERIFIED | no Apple machine |
+
+## Checked for 1.1.0
+
+| Platform | Default mode | `--best` | Package |
+|---|---|---|---|
+| Windows x64 | Same on 1,450 images from 25 datasets | Accuracy benchmark, self-test | Self-test, Setup with a real model, C and C++ examples, Python binding |
+| Linux x64 (QEMU) | 3 images equal to Windows x64 | 3 images and 8 crops equal to Windows x64 | Checksums, C and C++ examples, Python binding. The full self-test takes hours in this emulator and was not run again |
+| Linux ARM64 (QEMU) | Self-test equal to Windows x64 | Self-test equal to Windows x64 | Self-test, C and C++ examples, Python binding |
+| WebAssembly, threaded | 537 of 539 equal lines on 16 pages | 539 of 540 equal lines on 16 pages, 64 of 64 crops | Demo page in Chrome and Edge, extension in Edge |
+| WebAssembly, single thread | 537 of 539 equal lines | 539 of 540 equal lines, 64 of 64 crops | Demo page in Edge without isolation headers |
+| WebGPU | 535 of 539 equal lines | 535 of 540 equal lines | Demo page in Chrome |
+| Windows ARM64, macOS | Not run | Not run | Static checks, and a start without a model on GitHub's runners |
+
+- "Same" means the same text, boxes and confidences as 1.0.0. "Equal lines" compares the text of each line with Windows x64.
+- Accuracy and cost of `--best` were measured on Windows x64 only. See [benchmarks](BENCHMARKS.md#best-accuracy-mode).
+- The Windows ARM64 and macOS binaries passed the static checks (format, CPU, exported functions, dependencies, minimum
+  OS). On GitHub's Windows ARM64, Intel Mac and Apple silicon Mac runners, the library, ONNX Runtime and ICU load and the
+  program starts. The runners have no model, so **no image has been read on these systems**.
+- The [release workflow](https://github.com/delolimancer/OneOCR-standalone/blob/main/.github/workflows/release.yml) repeats these start checks on all six desktop systems before it publishes a release.
 
 ## Accuracy
 
@@ -133,6 +160,8 @@ count on 249. Main metric per dataset (token F1, word accuracy for word crops, C
 
 ## Performance (Windows x64, real hardware)
 
+This section covers the default mode. The cost of `--best` is in the [benchmarks](BENCHMARKS.md#what-it-costs).
+
 Measured with RC7 on an Intel Core i5-12400F running Windows 11 (2026-12-14). See the [timings by dataset](BENCHMARKS.md#windows-x64-performance). The sample covers 250 images, 10 per dataset. Each implementation started in a fresh process for each of four rounds. Execution order reversed each round. The first pass warmed the models and the second supplied the timing results.
 
 | Engine | Throughput | Median / p95 per image | CPU cycles | Peak private / working set (MiB) |
@@ -149,8 +178,8 @@ Measured with RC7 on an Intel Core i5-12400F running Windows 11 (2026-12-14). Se
 
 Median time from process launch to exit for one FUNSD page, over six launches per command, was 0.353 s for `oneocr_cli.exe`, 0.691 s for the Python reference and 0.947 s for the DLL called from Python. These timings include image decoding and, for the Python commands, interpreter startup.
 
-Footprint (win-x64, uncompressed): `oneocr_core.dll` 0.66 MB and `oneocr_cli.exe` 1.1 MB, plus ONNX Runtime 1.27.0
-(15.4 MB).
+Footprint of 1.1.0 (win-x64, uncompressed): `oneocr_core.dll` 1.1 MB and `oneocr_cli.exe` 1.6 MB, plus ONNX Runtime 1.27.0
+(15.4 MB). The word lists add 14.5 MB and are needed only by `best` and `lexicon`.
 
 Timings in QEMU come from emulation, so they are not performance figures. There are no performance figures for Linux,
 macOS or ARM64.
@@ -180,8 +209,10 @@ macOS or ARM64.
 - One `oc_run` at a time per handle; a handle already uses every core. Handles can be created and destroyed any
   number of times: memory after `oc_destroy` stays flat (Windows x64: 33-38 MB private after each of 8 cycles; Linux
   x64: 45 MB and Linux ARM64: 43-44 MB RSS after `malloc_trim`), also with 4 threads creating, running and destroying handles at once.
-- Windows ARM64 and macOS have not run anywhere: use the package's `selftest/` (and
-  `docs/ci/github-actions-runtime-check.yml`) on such a machine before relying on them.
+- Windows ARM64 and macOS have started without a model but never read an image: run the package's `selftest/` on such a
+  machine before relying on them.
 - macOS packages are not notarized (arm64: ad-hoc signed). The shipped ONNX Runtime needs macOS 14.0 (arm64) /
   13.4 (Intel).
 - WebGPU is EXPERIMENTAL and slower than the CPU build; Safari is untested.
+- `--crop --best` treats every image as a word or line. On crops without text it still reports something about a third of
+  the time, so use it only on images that hold text.

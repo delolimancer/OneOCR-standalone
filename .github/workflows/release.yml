@@ -1,0 +1,82 @@
+# Pushing a tag such as v1.1.0 checks the packages in packages/ on six systems and then publishes them under Releases.
+# Pushing a release/* branch runs the same checks without publishing.
+#
+# The runners have no OneOCR model, and it must never be uploaded to them. So the checks stop before any image is read:
+# the library, the shipped ONNX Runtime and ICU load, and the program and the C example start.
+# To check OCR itself, run selftest/selftest.py with your own model folder.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+    branches: ['release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, target: win-x64}
+          - {os: windows-11-arm, target: win-arm64}
+          - {os: ubuntu-24.04, target: linux-x64}
+          - {os: ubuntu-24.04-arm, target: linux-arm64}
+          # The shipped ONNX Runtime needs macOS 13.4 on Intel and 14.0 on Apple silicon.
+          - {os: macos-15-intel, target: macos-x64}
+          - {os: macos-15, target: macos-arm64}
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Unpack
+        run: |
+          f=$(ls packages/oneocr-*-nomodel-${{ matrix.target }}.*)
+          case "$f" in *.zip) python -m zipfile -e "$f" . ;; *) tar -xzf "$f" ;; esac
+          echo "KIT=$(basename "$f" | sed -E 's/\.(zip|tar\.gz)$//')" >> "$GITHUB_ENV"
+      - name: Library, ONNX Runtime and ICU load
+        run: python "$KIT/selftest/runtime_check.py"
+      - name: The program starts and reports a missing model
+        run: |
+          c="$KIT/oneocr"; test -f "$c" || c="$KIT/bin/oneocr_cli.exe"
+          rc=0; "$c" no_such_model "$KIT/selftest/images/en_small_line.png" > out.txt 2>&1 || rc=$?
+          cat out.txt; echo "exit code $rc"
+          test "$rc" -gt 0 && test "$rc" -lt 128 && grep -q manifest.json out.txt
+      - name: The C example links and loads the library
+        if: ${{ !startsWith(matrix.os, 'windows') }}
+        run: |
+          case "${{ matrix.target }}" in
+            macos-*) lib="$KIT/lib/oneocr_core.dylib"; ort=$(ls "$KIT"/lib/libonnxruntime*.dylib | head -1) ;;
+            *) lib="$KIT/lib/oneocr_core.so"; ort="$KIT/lib/libonnxruntime.so" ;;
+          esac
+          cc "$KIT/sdk/c/example.c" -I"$KIT/include" "$lib" -Wl,-rpath,"$PWD/$KIT/lib" -o example
+          rc=0; ./example no_such_model "$KIT/selftest/images/en_small_line.ppm" "$ort" > out.txt 2>&1 || rc=$?
+          cat out.txt; echo "exit code $rc"
+          test "$rc" -gt 0 && test "$rc" -lt 128 && grep -q manifest.json out.txt
+
+  publish:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Checksums, contents and no model files
+        run: python3 tools/verify_packages.py
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" packages/*
+          --verify-tag --latest
+          --title "OneOCR standalone ${GITHUB_REF_NAME#v}"
+          --notes-file docs/GITHUB_RELEASE.md

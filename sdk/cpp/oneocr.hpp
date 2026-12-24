@@ -44,7 +44,8 @@ public:
     }
     ~Engine() { reset(); }
 
-    // "accents" "0"|"1"; "sizefix" "0"|"1"|"asis"|"scaleN"|"padN"; "crop" "0"|"1"; "crop_fallback" (EXPERIMENTAL)
+    // "best" "0"|"1" (= accents, lexicon, smalltext and sizefix); "accents", "lexicon", "smalltext" "0"|"1";
+    // "sizefix" "0"|"1"|"asis"|"scaleN"|"padN"; "crop" "0"|"1"; "crop_fallback" (EXPERIMENTAL)
     void set_mode(const std::string& name, const std::string& value) {
         if (oc_set_mode(handle(), name.c_str(), value.c_str()) != 0) throw Error("oc_set_mode: " + last());
     }

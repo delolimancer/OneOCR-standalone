@@ -10,9 +10,9 @@ $cli = Join-Path $pkg "bin\oneocr_cli.exe"
 $exp = Get-Content -Raw -Encoding UTF8 (Join-Path $here "expected.json") | ConvertFrom-Json
 $imgs = Get-ChildItem (Join-Path $here "images") | Where-Object { $_.Extension -ne ".ppm" } | Sort-Object Name
 $bad = 0
-foreach ($mode in @("default", "accents")) {
+foreach ($mode in @("default", "accents", "best")) {
     $flags = @()
-    if ($mode -eq "accents") { $flags = @("--accents") }
+    if ($mode -ne "default") { $flags = @("--$mode") }
     $prev = [Console]::OutputEncoding
     [Console]::OutputEncoding = [Text.Encoding]::UTF8
     $global:LASTEXITCODE = $null
