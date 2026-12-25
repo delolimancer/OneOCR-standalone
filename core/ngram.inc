@@ -81,7 +81,7 @@ struct Blob {
 };
 struct Sequences {
     Blob buf;
-    SeqTab word;
+    SeqTab word, wvi;  // English word pairs, Vietnamese ones
     SeqChars ja, zh;
     bool load(const Blob& f) {
         buf = f;
@@ -97,6 +97,10 @@ struct Sequences {
             o += 8 + len;
             if (name == "word") {
                 if (!word.init(d, len) || word.w != 1) return false;
+                continue;
+            }
+            if (name == "wvi") {
+                if (!wvi.init(d, len) || wvi.w != 1) return false;
                 continue;
             }
             const std::string l = name.substr(1);

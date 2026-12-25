@@ -37,6 +37,8 @@ export interface OcrModes {
   smalltext?: "0" | "1";
   sizefix?: string;        // "0" | "1" | "asis" | "scaleN" | "padN"
   crop?: "0" | "1";
+  crop_check?: "0" | "1";  // with crop, "1" by default: no lines when the picture holds no text; "0": take every picture for text
+  crop_min_conf?: string;  // with crop: leave out lines less certain than this, "0" to "1"; try "0.3" when a crop may hold no text
   crop_fallback?: string;  // EXPERIMENTAL: a line confidence, e.g. "0.5"
   webgpu?: string;         // EXPERIMENTAL, engine "gpu" only: "0" | "all" | roles
 }

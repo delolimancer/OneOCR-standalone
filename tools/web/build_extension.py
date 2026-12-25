@@ -6,7 +6,7 @@ import shutil
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = "oneocr-1.1.0-nomodel-wasm"
+PACKAGE = "oneocr-1.2.0-nomodel-wasm"
 APP = ("manifest.json", "sw.js", "offscreen.html", "offscreen.js", "options.html",
        "options.js", "opfs.js", "popup.html", "popup.js")
 

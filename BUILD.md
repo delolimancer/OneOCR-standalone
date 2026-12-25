@@ -1,6 +1,6 @@
 # Building OneOCR standalone from source
 
-Every 1.1.0 binary was built on one Windows 11 x64 machine, cross-compiling the other platforms. The commands below
+Every 1.2.0 binary was built on one Windows 11 x64 machine, cross-compiling the other platforms. The commands below
 are the ones that made the release. The build needs no OCR model. For recognition, run
 Windows Setup or `oneocr_extract.py` on your own `oneocr.onemodel` and pass the resulting directory to the engine.
 [Quick start](QUICKSTART.md) covers the extraction step.
@@ -73,7 +73,7 @@ module; a rerun succeeded. Check the output size against the release notes.
 
 ## Release packages
 
-The eight files in `packages/` are ready to use. The same files are attached to the v1.1.0 release.
+The eight files in `packages/` are ready to use. The same files are attached to the v1.2.0 release.
 The engine binaries are the ones that were tested. In the Windows CLI and the three WebAssembly data sections,
 a local build directory in a diagnostic string has been replaced with a generic path of the same length.
 All executable code sections are unchanged. The files in `sdk/desktop/` sit at

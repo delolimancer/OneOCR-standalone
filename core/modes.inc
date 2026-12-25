@@ -194,12 +194,13 @@ static int crop_read(Core& C, NEng& E, NLine& L, int script, bool flipped, Item&
     if (!NP) return 2;  // (read by the Python code)
     int rr;
     g_tl_noreject = true;  // no line rejection: the caller says there is text
+    g_tl_judge = C.mode.judged();
     try {
         rr = n_read(E, *NP, L, flipped, script == 1);
     } catch (...) {
         rr = -1;
     }
-    g_tl_noreject = false;
+    g_tl_noreject = g_tl_judge = false;
     if (rr < 0) return core_err(C, "crop mode: recognizer failed"), -1;
     int layout = L.layout == 0 ? 2 : L.layout;
     std::string text;
@@ -272,6 +273,101 @@ static int crop_read(Core& C, NEng& E, NLine& L, int script, bool flipped, Item&
     return 1;
 }
 
+// crop_check (on in crop mode unless it is turned off): is there text in the crop at all? Three models have an opinion on the picture that was read: the classifier (it
+// knows "no text"), the rejection model of page mode, and the confidence of the words. Each has a vote of up to 6 (log odds).
+// When these do not settle it the detector is asked: it must see a line about as wide and high as the crop, which it is shown
+// in three sizes. The crop's edge pixels are drawn out around it (on a border of one colour a piece of bare wall looks like a
+// letter). Two kinds of real text would be lost by that: a short word that fills its crop (junk is read as a short word in a long
+// picture), and a form's field with a few words and a lot of blank paper, where the detector sees a short line but is certain of
+// it in more than one size. The numbers were chosen on one half of the pictures and checked on the others (research/program4/README.md).
+static std::shared_ptr<CropSeen> crop_seen(const u8* rgb, int w, int h) {
+    std::shared_ptr<CropSeen> s(new CropSeen());
+    s->w = w, s->h = h;
+    s->pic.assign(rgb, rgb + (size_t)w * h * 3);
+    return s;
+}
+static float text_odds(const NLine& L) {
+    float m = -1e30f;
+    for (size_t k = 1; k < L.sc.size(); k++) m = std::max(m, L.sc[k]);
+    return L.sc.size() > 1 ? m - L.sc[0] : 0;
+}
+// Does the ink of a picture run out of its left or right side?
+static bool ink_leaves(const CropSeen& s) {
+    u8 med[3];
+    median_border(s.pic.data(), s.w, s.h, med);
+    auto grey = [](const u8* p) { return 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]; };
+    const double paper = grey(med);
+    double most = 0, side = 0;
+    for (int y = 0; y < s.h; y++)
+        for (int x = 0; x < s.w; x++) {
+            const double d = std::fabs(grey(&s.pic[((size_t)y * s.w + x) * 3]) - paper);
+            most = std::max(most, d);
+            if (x < 2 || x >= s.w - 2) side = std::max(side, d);
+        }
+    return side > 0.35 * most;
+}
+static bool crop_checked(Core& C, PageOut& out) {
+    const double vote = 6, keep = 2, ask = -12, least = 0.1, high = 0.3, wide[3] = {0.5, 0.6, 0.7};
+    const int height[3] = {NORM_H, 32, 44}, border[3] = {NORM_PAD, 48, 32};
+    if (!out.seen || out.lines.empty()) return true;
+    const CropSeen& s = *out.seen;
+    double conf = 0;
+    size_t n = 0;
+    for (const OutLine& o : out.lines)
+        for (const OutWord& w : o.words) conf += w.conf, n++;
+    conf = n ? conf / (double)n : 0;
+    // a dash, a row of dots that runs out of the picture is a piece of a ruled or dotted line; letters: the longest Latin word
+    static const std::set<uint32_t> marks = {'-', '_', '=', '~', '.', ',', ':', ';', '\'', '`', '|', '"', 0xAF, 0xB7, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015,
+                                             0x2022, 0x2026, 0x30FB, 0x30FC, 0x4E00, 0x4E09, 0x4E28, 0x4E8C};
+    bool mark = true;
+    int letters = 0, digits = 0;
+    for (const OutLine& o : out.lines)
+        for (const OutWord& w : o.words) {
+            int k = 0;
+            for (uint32_t c : utf8_cps(w.text)) {
+                mark = mark && marks.count(c);
+                digits += c >= '0' && c <= '9';
+                k += (c < 0x80 && std::isalpha((int)c)) || (c >= 0xC0 && c < 0x250 && c != 0xD7 && c != 0xF7) || (c >= 0x1E00 && c < 0x1F00);
+            }
+            letters = std::max(letters, k);
+        }
+    if (mark && ink_leaves(s)) return out.lines.clear(), out.angle = 0, true;
+    auto cap = [&](double x) { return std::min(std::max(x, -vote), vote); };
+    auto odds = [&](double p) { return p <= 0 ? -vote : p >= 1 ? vote : cap(std::log(p / (1 - p))); };
+    const double z = cap(s.text) + (s.rej < 0 ? 0 : odds(s.rej)) + odds(conf);
+    bool yes = z >= keep && conf >= least;  // (the classifier can be quite certain of a strip of plain grey)
+    yes = yes || (letters >= 4 && conf >= 0.3 && z >= -7);  // (pictures give longer words too, but hardly ever with that confidence)
+    const int signs = letters + digits;  // (one word)
+    if (n == 1 && (double)s.w / s.h <= 0.8 * signs)
+        yes = yes || (letters >= 4 && conf >= 0.15 && z >= -7) || (conf >= 0.4 && ((signs >= 3 && z >= -5) || (signs == 2 && z >= -1)));
+    int certain = 0;  // sizes in which the detector is certain of a line
+    for (int k = 0; k < 3 && !yes && z >= ask; k++) {
+        const int hi = height[k], pad = border[k], wi = std::max(1, (int)std::nearbyint((double)s.w * hi / s.h));
+        const int W = wi + 2 * pad, H = hi + 2 * pad;
+        if (W < 50 || W > 10000) continue;
+        std::vector<u8> img((size_t)W * H * 3), r((size_t)wi * hi * 3);
+        if (!k || hi >= s.h || wi >= s.w) cv_resize_cubic_u8(s.pic.data(), s.w, s.h, 3, r.data(), wi, hi);
+        else if (!cv_resize_rgb(s.pic.data(), s.w, s.h, r.data(), wi, hi, CV_INTER_AREA)) return C.err = "crop mode: resize not ported", false;
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) std::memcpy(&img[((size_t)y * W + x) * 3], &r[((size_t)std::min(std::max(y - pad, 0), hi - 1) * wi + std::min(std::max(x - pad, 0), wi - 1)) * 3], 3);
+        std::vector<std::unique_ptr<Line>> pool;
+        std::vector<Line*> ls;
+        DetStats st;
+        if (!detect_lines(C, img.data(), W, H, pool, ls, st)) return false;
+        bool line = false;
+        for (const Line* l : ls) {
+            line = line || (l->score >= 0.9 && (double)(std::min<i64>(l->x1, pad + wi) - std::max<i64>(l->x0, pad)) >= 0.8 * hi &&
+                            (double)(std::min<i64>(l->y1, pad + hi) - std::max<i64>(l->y0, pad)) >= 0.5 * hi);
+            yes = yes || ((double)(std::min<i64>(l->x1, pad + wi) - std::max<i64>(l->x0, pad)) >= wide[k] * wi &&
+                          (double)(std::min<i64>(l->y1, pad + hi) - std::max<i64>(l->y0, pad)) >= high * hi);
+        }
+        certain += line;
+        yes = yes || (certain >= 2 && z >= -3);
+    }
+    if (!yes) out.lines.clear(), out.angle = 0;
+    return true;
+}
+
 // OneOCR._run_crop: the image is one text line already cut out; read as the line stage reads a line crop
 static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
     out = PageOut();
@@ -291,6 +387,7 @@ static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
     OutLine o;
     int k = crop_read(C, *E, L, script, L.flip <= (float)C.M.flip, it, o);
     if (k < 0) return false;
+    if (C.mode.judged()) out.seen = crop_seen(rgb, w, h), out.seen->text = text_odds(L), out.seen->rej = L.has_mean ? L.mean : -1;
     if (k == 2) {
         out.fallback = 1;  // (read by the Python code)
         return true;
@@ -312,9 +409,26 @@ static bool run_crop(Core& C, const u8* rgb, int w, int h, PageOut& out) {
     return true;
 }
 
+// Crop mode's crop_min_conf: the lines whose words are less certain than that on average are left out. Crop mode takes every
+// picture for text, so on one without any it answers with a letter or two it hardly believes itself
+// (research/program4/keepconf.py).
+static void drop_unsure(double least, PageOut& out) {
+    out.lines.erase(std::remove_if(out.lines.begin(), out.lines.end(), [least](const OutLine& o) {
+        double sum = 0;
+        for (const OutWord& w : o.words) sum += w.conf;
+        return o.words.empty() || !(sum / (double)o.words.size() >= least);
+    }), out.lines.end());
+    if (out.lines.empty()) out.angle = 0;
+}
+
 // The image read in the handle's mode (OneOCR.run): crop mode, else size fix, else the page (accents inside)
 static bool run_modes(Core& C, const u8* rgb, int W, int H, PageOut& out) {
-    if (C.mode.crop) return run_crop(C, rgb, W, H, out);
+    if (C.mode.crop) {
+        if (!run_crop(C, rgb, W, H, out)) return false;
+        if (C.mode.judged() && !out.fallback && !crop_checked(C, out)) return false;
+        if (C.mode.crop_min_conf > 0 && !out.fallback) drop_unsure(C.mode.crop_min_conf, out);
+        return true;
+    }
     if (!C.mode.size_fix.empty()) return run_sized(C, rgb, W, H, out);
     return run_page(C, rgb, W, H, true, out);
 }
@@ -339,6 +453,13 @@ static bool set_mode(Core& C, const std::string& name, const std::string& value)
         while (end && (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r')) end++;
         if (value.empty() || !end || *end) return C.err = "ONEOCR_CROP_FALLBACK=" + value + ": not a number", false;
         C.mode.crop_fallback = v;
+    } else if (name == "crop_check" || name == "ONEOCR_CROP_CHECK") {
+        C.mode.crop_check = value != "0";
+    } else if (name == "crop_min_conf" || name == "ONEOCR_CROP_MIN_CONF") {
+        char* end = nullptr;
+        const double v = std::strtod(value.c_str(), &end);
+        if (value.empty() || !end || *end || !(v >= 0 && v <= 1)) return C.err = "ONEOCR_CROP_MIN_CONF=" + value + ": expected a number from 0 to 1", false;
+        C.mode.crop_min_conf = v;
     } else if (name == "sizefix" || name == "size_fix" || name == "ONEOCR_SIZEFIX") {
         if (!parse_size_fix(value, C.mode.size_fix))
             return C.err = "ONEOCR_SIZEFIX=" + value + ": expected 0, 1, asis, scaleN or padN", false;

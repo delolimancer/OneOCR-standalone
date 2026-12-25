@@ -27,24 +27,28 @@ These are warm runs on an Intel Core i5-12400F, with 10 images from each of 25 d
 
 ## Best accuracy mode
 
-New in 1.1.0. **`--best` reads doubtful text again and usually gets it right.** It uses the same model file as the default mode, plus two word lists that come with the SDK. Nothing was trained.
+**`--best` reads doubtful text again and usually gets it right.** It uses the same model file as the default mode, plus two word lists that come with the SDK. Nothing was trained.
+
+**New in 1.2.0:** Vietnamese diacritics are chosen in context, and `--crop` no longer makes up text for pictures that hold none.
 
 | Sample | Default | `--best` | Best other engine | Its score |
 | --- | ---: | ---: | --- | ---: |
 | IAM · 150 handwritten lines | 71.27 | **92.22** | PaddleOCR v6 small | 88.36 |
-| SVTP · 150 words at an angle | 73.33 | **94.00** | PP-OCRv6 medium recognizer | 90.67 |
+| SVTP · 150 words at an angle | 73.33 | **93.33** | PP-OCRv6 medium recognizer | 90.67 |
 | XFUND-ja · 300 Japanese lines | 85.89 | **97.88** | Hayai, Japanese only | 96.41 |
-| XFUND-fr · 25 French forms | 91.50 | **95.22** | PaddleOCR GPU | 94.60 |
+| XFUND-fr · 25 French forms | 91.50 | **95.26** | PaddleOCR GPU | 94.60 |
 | OmniDocBench · 60 documents | 96.27 | 97.07 | PaddleOCR GPU | **97.29** |
 
-Bold marks the higher score. The first three rows used `--crop --best`. Across 20 samples, `--best` was clearly ahead of the best other engine on **11** (95% interval above zero). The other **9** were too close to call. On three of those the other engine scored slightly higher: OmniDocBench, ScreenParse and IIIT5K. [All 25 datasets, method and limits](BENCHMARKS.md#best-accuracy-mode).
+Bold marks the higher score. The first three rows used `--crop --best`. Across 20 samples, `--best` was clearly ahead of the best other engine on **11** (95% interval above zero). The other **9** were too close to call. On three of those the other engine scored slightly higher: OmniDocBench, ScreenParse and IIIT5K. On IC13 the scores were equal. [All 25 datasets, method and limits](BENCHMARKS.md#best-accuracy-mode).
 
-**What it costs.** A page took 385 ms instead of 301 ms on the test PC, about 28% longer. A cropped word took 14 ms instead of 6 ms.
+**What it costs.** A page took 385 ms instead of 301 ms on the test PC, about 28% longer. A cropped word took 14 ms instead of 6 ms. Vietnamese pages take about 9% longer than that.
 
 ```sh
 ./oneocr --best --text model page.png          # a page or photo
 ./oneocr --crop --best --text model word.png   # one word or line, already cropped
 ```
+
+**Crops without text.** `--crop` first checks that the picture holds text, and returns no lines if it does not. On 2,332 pictures without text, `--crop --best` still reported something on 14. Without the check it was 815. The check also drops about 5 right words in 1,000. Single letters and digits suffer most: it drops 5 in 100 of those, even clear ones such as a house number. Add `--no-crop-check` when every crop is known to hold text.
 
 The mode is off by default, because the default mode follows Microsoft's DLL.
 
@@ -52,7 +56,7 @@ The mode is off by default, because the default mode follows Microsoft's DLL.
 
 This section covers the **default mode**. OneOCR performed especially well on Vietnamese signs and text in photographs. **Handwriting, blur and perspective** were harder, which is what `--best` improves. Across 18 page and scene-text datasets, the 95% confidence intervals favored OneOCR on **8**, favored the other engine on **3** and were inconclusive on **7**. The comparison engine varied by dataset.
 
-**Which version?** The December 9, 2026 study used the earlier Python implementation with C++ acceleration. We checked its saved default results against v1.0.0 on all 2,075 inputs. The two builds returned identical line and word records on 2,038 images and rejected the same 37 inputs outside the size limits. The default mode of v1.1.0 returned the same results as v1.0.0 on every image we compared. The [release timings](#performance-against-microsoft-oneocr) above come from a separate test of the C++ port.
+**Which version?** The December 9, 2026 study used the earlier Python implementation with C++ acceleration. We checked its saved default results against v1.0.0 on all 2,075 inputs. The two builds returned identical line and word records on 2,038 images and rejected the same 37 inputs outside the size limits. The default mode of v1.2.0 returned the same results as v1.0.0 on every image we compared. The [release timings](#performance-against-microsoft-oneocr) above come from a separate test of the C++ port.
 
 <details>
 <summary><strong>Pages and scene text</strong> · 18 datasets with paired confidence intervals</summary>
@@ -174,14 +178,14 @@ DeepSeek-OCR-2, Unlimited-OCR and the official PaddleOCR-VL pipeline exceeded th
 
 | Platform | Download | Test coverage |
 | --- | --- | --- |
-| Windows | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-win-x64.zip) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-win-arm64.zip) | x64 tested on hardware. ARM64 cross-built only. |
-| Linux | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-linux-x64.tar.gz) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-linux-arm64.tar.gz) | Both architectures tested under QEMU. |
-| macOS | [Intel](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-macos-x64.tar.gz) · [Apple silicon](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-macos-arm64.tar.gz) | Both cross-built. Runtime testing still needed. |
-| Browser | [WebAssembly](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-wasm.zip) · [WebGPU](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.1.0/oneocr-1.1.0-nomodel-webgpu.zip) | CPU recommended. WebGPU requires JSPI and is experimental. |
+| Windows | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.2.0/oneocr-1.2.0-nomodel-win-x64.zip) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.2.0/oneocr-1.2.0-nomodel-win-arm64.zip) | x64 tested on hardware. ARM64 cross-built only. |
+| Linux | [x64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.2.0/oneocr-1.2.0-nomodel-linux-x64.tar.gz) · [ARM64](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.2.0/oneocr-1.2.0-nomodel-linux-arm64.tar.gz) | Both architectures tested under QEMU. |
+| macOS | [Intel](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.2.0/oneocr-1.2.0-nomodel-macos-x64.tar.gz) · [Apple silicon](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.2.0/oneocr-1.2.0-nomodel-macos-arm64.tar.gz) | Both cross-built. Runtime testing still needed. |
+| Browser | [WebAssembly](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.2.0/oneocr-1.2.0-nomodel-wasm.zip) · [WebGPU](https://github.com/delolimancer/OneOCR-standalone/releases/download/v1.2.0/oneocr-1.2.0-nomodel-webgpu.zip) | CPU recommended. WebGPU requires JSPI and is experimental. |
 
 [All releases](https://github.com/delolimancer/OneOCR-standalone/releases) · [Source code with all eight SDKs](https://github.com/delolimancer/OneOCR-standalone/archive/refs/heads/main.zip) · [SHA-256 checksums](SHA256SUMS) · [Platform requirements](SUPPORT.md)
 
-Each archive in [`packages/`](packages/) matches its v1.1.0 release download. Extract the entire archive for your target before running the examples.
+Each archive in [`packages/`](packages/) matches its v1.2.0 release download. Extract the entire archive for your target before running the examples.
 
 ## Quick start
 
@@ -262,7 +266,8 @@ Default mode follows Microsoft OneOCR’s behavior. Enable these options when th
 | Pages with very small text | `--smalltext` | Finds the text again on an enlarged page. |
 | Latin text with missing diacritics | `--accents` | Rechecks lines for dropped accents. |
 | Images outside the 50–10,000 px range | `--sizefix` | Adapts the input and maps boxes back to the original image. |
-| A single cropped word or line | `--crop`, best with `--best` | Skips page detection and runs the recognizer directly. |
+| A single cropped word or line | `--crop`, best with `--best` | Skips page detection and runs the recognizer directly. Returns no lines when the picture holds no text. |
+| Crops that all hold text | `--crop --no-crop-check` | Reads every crop, however doubtful. |
 | Low-confidence crops | `--crop --crop-fallback 0.5` | Retries recognition below 0.5 confidence. Experimental. `--crop --best` is more accurate. |
 
 [Mode benchmarks](BENCHMARKS.md#other-optional-modes) · [CLI and self-tests](QUICKSTART.md) · [Native API notes](docs/NATIVE.md) · [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)

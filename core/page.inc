@@ -73,10 +73,16 @@ struct PageReg {  // a line as the detector outlines it (Line: point pairs n, up
     int n;
     std::vector<float> up, lo;
 };
+struct CropSeen {  // (crop mode with crop_check) the picture that a crop's text was read from, and what the models think of it
+    float text = 0, rej = -1;  // the classifier: text rather than none (log odds); the rejection model (-1: not asked)
+    int w = 0, h = 0;
+    std::vector<u8> pic;
+};
 struct PageOut {
     double angle = 0;
     int fallback = 0;
     std::vector<OutLine> lines;
+    std::shared_ptr<CropSeen> seen;
 };
 
 // accent mode (core/accents.inc)
@@ -89,6 +95,7 @@ static std::string lex_dots(const std::string& s);
 static void lex_words(const std::string& t, std::vector<OWord>& words);
 struct OLine;
 static bool cs_page(Core& C, void* page, std::vector<OLine>& ol);  // core/consensus.inc
+static bool lang_page(Core& C, void* page, std::vector<OLine>& ol);  // core/lang.inc
 
 // Two neighbouring words as one: the first one's left edge, the second one's right edge, the lower confidence
 template <class W>
@@ -728,7 +735,7 @@ static bool run_page_out(Core& C, const u8* rgb, int W, int H, bool limits, Page
         lines.push_back(&L);
         if (!L.words.empty()) angles.push_back(it->angle);
     }
-    if (C.mode.lexicon && !cs_page(C, page, ol)) return false;
+    if (C.mode.lexicon && (!cs_page(C, page, ol) || !lang_page(C, page, ol))) return false;
     phase_end.end();
     double angle = page_angle(angles);
     reading_order(lines, angle);

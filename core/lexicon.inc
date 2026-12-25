@@ -58,6 +58,18 @@ struct Lexicon {
         if (!v) v = seq.word.find(x | 0x1FFFFF);
         return v ? (float)(int8_t)*v / 10.f : 0.f;
     }
+    float pair_vi(uint32_t a, uint32_t b) const {  // the same for Vietnamese
+        if (!a || !b) return 0;
+        const uint64_t x = (uint64_t)term.rank(a) << 21;
+        const u8* v = seq.wvi.find(x | term.rank(b));
+        if (!v) v = seq.wvi.find(x | 0x1FFFFF);
+        return v ? (float)(int8_t)*v / 10.f : 0.f;
+    }
+    int lang(const char* n) const {  // a language's number, -1: not in the list
+        for (int i = 0; i < nlang; i++)
+            if (std::strncmp((const char*)&buf[28 + 4 * (size_t)i], n, 4) == 0) return i;
+        return -1;
+    }
 
     bool load(const Blob& f) {
         const u8* p = f.p;

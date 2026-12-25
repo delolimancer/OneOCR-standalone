@@ -3103,6 +3103,8 @@ static thread_local int g_tl_intra = 1;
 // Crop mode (oneocr_core, improved mode): the line read on this thread is not judged by the rejection model (the
 // caller says there is text; OneOCR._run_crop does not call line_accepted).
 static thread_local bool g_tl_noreject = false;
+// (and its opinion is wanted all the same: NLine::mean)
+static thread_local bool g_tl_judge = false;
 
 // The intra-op threads a stage gives each of its n lines on `threads` threads: 1 (the lines run in parallel)
 // unless there are at most a quarter as many lines as threads, then up to 8 (one session per model with that
@@ -4059,10 +4061,10 @@ static int n_read(NEng& E, NProf& P, NLine& L, bool flipped, bool cjk) {
     if (!cur.empty()) words.push_back(cur);
     split_punct(words, P, L.words);
     L.acc = true, L.has_mean = false;
-    if (L.text && E.reject && P.has_rej && !g_tl_noreject) {
+    if (L.text && E.reject && P.has_rej && (!g_tl_noreject || g_tl_judge)) {
         L.has_mean = true;
         if (L.words.empty()) {
-            L.acc = false, L.mean = 0.0f;
+            L.acc = g_tl_noreject, L.mean = 0.0f;
         } else {
             {
                 ProfT pt(5);
@@ -4081,7 +4083,7 @@ static int n_read(NEng& E, NProf& P, NLine& L, bool flipped, bool cjk) {
                 tot += L.wg0[k];
             }
             L.mean = acc / (float)tot;
-            L.acc = (double)L.mean >= P.rej_thr;
+            L.acc = g_tl_noreject || (double)L.mean >= P.rej_thr;
         }
     }
     // The lattice is all the later steps take from the log-probabilities: build it now and drop lp (T x vocabulary

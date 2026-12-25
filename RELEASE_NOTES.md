@@ -1,8 +1,12 @@
-# OneOCR standalone 1.1.0 — release notes
+# OneOCR standalone 1.2.0 — release notes
 
-Released 2026-12-24.
+Released 2026-12-25.
 
-**New: a best accuracy mode.** `--best` reads doubtful text again and settles it with word lists. It uses the same model file, and nothing was trained. The default mode still returns the results of 1.0.0.
+**New: crop mode no longer makes up text.** `--crop` now returns no lines when the picture holds no text. On 2,332 pictures without text, `--crop --best` reported text on 14. Without the check it was 815.
+
+**Better Vietnamese with `--best`.** Diacritics are chosen from the picture and the word before. VinText rose from 82.93 to 85.97, although most of its images also helped to design this.
+
+The default mode still returns the results of 1.0.0. Nothing was trained.
 
 OneOCR Standalone ports Microsoft OneOCR from Windows Snipping Tool to Linux, macOS and the web. The same C++ implementation runs on Windows without `oneocr.dll`. It uses the original OneOCR model and processes images locally.
 
@@ -13,8 +17,8 @@ resources and `oneocr.dll`. The project is independent of Microsoft.
 
 ## Highlights
 
-- **Much better on hard text.** On the comparison samples, `--best` raised handwritten lines (IAM) from 71.27 to 92.22, angled words (SVTP) from 73.33 to 94.00, Japanese lines from 85.89 to 97.88 and French forms from 91.50 to 95.22. Across 20 samples it was clearly ahead of the best other engine on 11 and too close to call on 9. See [scores, method and limits](BENCHMARKS.md#best-accuracy-mode).
-- **It costs some time.** A page took 385 ms instead of 301 ms, a cropped word 14 ms instead of 6 ms, and pages used 642 MB of memory instead of 568 MB. Each download is about 10 MB larger.
+- **Much better on hard text.** On the comparison samples, `--best` raised handwritten lines (IAM) from 71.27 to 92.22, angled words (SVTP) from 73.33 to 93.33, Japanese lines from 85.89 to 97.88 and French forms from 91.50 to 95.26. Across 20 samples it was clearly ahead of the best other engine on 11 and too close to call on 9. See [scores, method and limits](BENCHMARKS.md#best-accuracy-mode).
+- **It costs some time.** A page took 385 ms instead of 301 ms, a cropped word 14 ms instead of 6 ms, and pages used 642 MB of memory instead of 568 MB. Vietnamese pages take about 9% longer than other pages with `--best`. The word lists add about 12 MB to each download.
 - **On every platform.** The mode is in the CLI, C, C++, Python, both browser SDKs and the browser extension.
 - **One C++ port, eight targets.** Windows, Linux and macOS each have x64 and ARM64 SDKs. The two browser packages provide WebAssembly on CPU and experimental WebGPU recognition.
 - **Windows x64 performance.** The port processed 4.77 images/s against 3.98 for the original DLL, a 19.9% throughput gain over four rounds of 250 images. CPU cycles dropped by 14.0% and peak private memory fell from 1,550 to 1,337 MiB.
@@ -23,11 +27,11 @@ resources and `oneocr.dll`. The project is independent of Microsoft.
   - Out of memory gives an error, never a crash or a page with lines missing.
   - Handles can be created and destroyed without leaking.
   - The browser runtime restarts its worker after an out-of-memory error.
-- **Opt-in improved modes:** `best`, `accents`, `lexicon`, `smalltext`, `sizefix`, `crop`, and `crop_fallback` (EXPERIMENTAL).
+- **Opt-in improved modes:** `best`, `accents`, `lexicon`, `smalltext`, `sizefix`, `crop` (with `crop_check` and `crop_min_conf`), and `crop_fallback` (EXPERIMENTAL).
 
 ## Platform support
 
-The labels were reached with 1.0.0. [What was checked again for 1.1.0](SUPPORT.md#checked-for-110) is in the support matrix.
+The labels were reached with 1.0.0. [What was checked again for 1.2.0](SUPPORT.md#checked-for-120) is in the support matrix.
 
 | Platform | Status | What ran |
 |---|---|---|
@@ -72,6 +76,8 @@ Full figures are in `SUPPORT.md`.
 ## Known limitations
 
 - The default mode refuses images outside 50..10000 px, as the DLL does. Use `sizefix` to read them.
+- `--crop` drops a few right words along with the pictures that hold no text: about 5 in 1,000, and 5 in 100 when the crop is
+  a single letter or digit. Use `--no-crop-check` when every crop is known to hold text.
 - One `oc_run` at a time per handle; a handle already uses every core.
 - **Linux:** with default kernel settings the OOM killer may end the process before an allocation fails. Use
   `ulimit -v`, `vm.overcommit_memory=2`, or a restartable worker process.
@@ -85,11 +91,11 @@ Full figures are in `SUPPORT.md`.
 
 | File | Contents |
 |---|---|
-| `oneocr-1.1.0-nomodel-win-x64.zip`, `oneocr-1.1.0-nomodel-win-arm64.zip` | CLI, `oneocr_core.dll` + import library, ONNX Runtime 1.27.0, Visual C++ runtime DLLs, `OneOCR-Setup.exe`, `oneocr_extract.py` |
-| `oneocr-1.1.0-nomodel-linux-x64.tar.gz`, `oneocr-1.1.0-nomodel-linux-arm64.tar.gz` | CLI, `oneocr_core.so`, ONNX Runtime 1.27.0, ICU 72.1 (used when the system has none), `oneocr` launcher, `oneocr_extract.py` |
-| `oneocr-1.1.0-nomodel-macos-x64.tar.gz`, `oneocr-1.1.0-nomodel-macos-arm64.tar.gz` | CLI, `oneocr_core.dylib`, ONNX Runtime (1.23.2 on Intel, 1.27.0 on Apple Silicon), `oneocr` launcher, `oneocr_extract.py` |
-| `oneocr-1.1.0-nomodel-wasm.zip` | Threaded CPU WebAssembly, automatic single-thread fallback, JS and TypeScript API, worker, demo, extractor |
-| `oneocr-1.1.0-nomodel-webgpu.zip` | Experimental WebGPU recognition, JS and TypeScript API, worker, demo, extractor |
+| `oneocr-1.2.0-nomodel-win-x64.zip`, `oneocr-1.2.0-nomodel-win-arm64.zip` | CLI, `oneocr_core.dll` + import library, ONNX Runtime 1.27.0, Visual C++ runtime DLLs, `OneOCR-Setup.exe`, `oneocr_extract.py` |
+| `oneocr-1.2.0-nomodel-linux-x64.tar.gz`, `oneocr-1.2.0-nomodel-linux-arm64.tar.gz` | CLI, `oneocr_core.so`, ONNX Runtime 1.27.0, ICU 72.1 (used when the system has none), `oneocr` launcher, `oneocr_extract.py` |
+| `oneocr-1.2.0-nomodel-macos-x64.tar.gz`, `oneocr-1.2.0-nomodel-macos-arm64.tar.gz` | CLI, `oneocr_core.dylib`, ONNX Runtime (1.23.2 on Intel, 1.27.0 on Apple Silicon), `oneocr` launcher, `oneocr_extract.py` |
+| `oneocr-1.2.0-nomodel-wasm.zip` | Threaded CPU WebAssembly, automatic single-thread fallback, JS and TypeScript API, worker, demo, extractor |
+| `oneocr-1.2.0-nomodel-webgpu.zip` | Experimental WebGPU recognition, JS and TypeScript API, worker, demo, extractor |
 
 The source archive includes the matching eight downloads in `packages/` and their hashes in `SHA256SUMS`.
 The optional Chrome / Edge extension can be built directly from the source archive.
@@ -97,11 +103,14 @@ The optional Chrome / Edge extension can be built directly from the source archi
 Every package has `wordlists/`. Every desktop package also has `INTEGRATE.md`, a CMake package, the C header, the SDKs (Python, C, C++), `selftest/`, `QUICKSTART.md`, `SUPPORT.md`,
 `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/` and its own `SHA256SUMS`.
 
-## Upgrading from 1.0.0
+## Upgrading
 
 The C API and the result format have not changed, and your extracted `model/` folder works as it is. Replace the
 libraries. To use `best`, also ship the `wordlists/` folder next to them and credit its sources
 ([`wordlists/README.md`](wordlists/README.md)).
+
+- **From 1.1.0:** if your app uses crop mode, it must accept an empty `lines` list. Set `crop_check` to `0` to keep
+  every crop. Replace `wordlists/` as well: `wordseq.oolx` has new Vietnamese data.
 
 ## Licence
 

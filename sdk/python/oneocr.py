@@ -80,7 +80,7 @@ def _ort_names():
 
 class OneOCR:
     def __init__(self, model_dir, lib=None, ort=None, threads=0, accents=False, sizefix=None, crop=False,
-                 crop_fallback=None, best=False, lexicon=False, smalltext=False):
+                 crop_fallback=None, best=False, lexicon=False, smalltext=False, crop_min_conf=None, crop_check=True):
         path = lib or _find(_core_names(), "ONEOCR_CORE_LIB")
         if not path:
             raise OneOCRError("oneocr_core library not found (lib=, ONEOCR_CORE_LIB)")
@@ -102,7 +102,8 @@ class OneOCR:
         self._lock = threading.Lock()
         for name, v in (("best", "1" if best else None), ("accents", "1" if accents else None),
                         ("lexicon", "1" if lexicon else None), ("smalltext", "1" if smalltext else None),
-                        ("sizefix", sizefix), ("crop", "1" if crop else None), ("crop_fallback", crop_fallback)):
+                        ("sizefix", sizefix), ("crop", "1" if crop else None), ("crop_fallback", crop_fallback),
+                        ("crop_min_conf", crop_min_conf), ("crop_check", None if crop_check else "0")):
             if v is not None:
                 self.set_mode(name, v)
 

@@ -1,4 +1,4 @@
-# OneOCR standalone 1.1.0 — quick start
+# OneOCR standalone 1.2.0 — quick start
 
 This guide covers every package: Windows, Linux, macOS, the browser, the Chrome / Edge extension, Python, C and C++.
 What was tested on each platform is in [`SUPPORT.md`](SUPPORT.md).
@@ -42,16 +42,16 @@ path in both the extraction and OCR commands. On a public web host, publish only
 
 ### Check downloads
 
-Compare your archive with the matching entry in the [release checksums](https://github.com/delolimancer/OneOCR-standalone/blob/v1.1.0/SHA256SUMS). Each desktop and web package also has an internal
+Compare your archive with the matching entry in the [release checksums](https://github.com/delolimancer/OneOCR-standalone/blob/v1.2.0/SHA256SUMS). Each desktop and web package also has an internal
 `SHA256SUMS` for the shipped files.
 
 ```sh
-sha256sum oneocr-1.1.0-nomodel-linux-x64.tar.gz
-shasum -a 256 oneocr-1.1.0-nomodel-macos-arm64.tar.gz
+sha256sum oneocr-1.2.0-nomodel-linux-x64.tar.gz
+shasum -a 256 oneocr-1.2.0-nomodel-macos-arm64.tar.gz
 ```
 
 ```powershell
-Get-FileHash oneocr-1.1.0-nomodel-win-x64.zip -Algorithm SHA256
+Get-FileHash oneocr-1.2.0-nomodel-win-x64.zip -Algorithm SHA256
 ```
 
 ## 2. Windows (x64, ARM64)
@@ -63,8 +63,8 @@ Requirements:
 - The package includes the Visual C++ runtime DLLs in `bin/`. The native Setup app and CLI need no Python.
 
 ```
-Expand-Archive oneocr-1.1.0-nomodel-win-x64.zip -DestinationPath .
-cd oneocr-1.1.0-nomodel-win-x64
+Expand-Archive oneocr-1.2.0-nomodel-win-x64.zip -DestinationPath .
+cd oneocr-1.2.0-nomodel-win-x64
 .\OneOCR-Setup.exe                         # select the file and complete setup once
 bin\oneocr_cli.exe model page.png                     # JSON, one object per image
 bin\oneocr_cli.exe --text model page.png              # text only
@@ -100,8 +100,8 @@ Requirements:
   `ONEOCR_ICU_LIB=<package>/lib/libicuuc.so.72` on a machine without ICU.
 
 ```
-tar xzf oneocr-1.1.0-nomodel-linux-x64.tar.gz
-cd oneocr-1.1.0-nomodel-linux-x64
+tar xzf oneocr-1.2.0-nomodel-linux-x64.tar.gz
+cd oneocr-1.2.0-nomodel-linux-x64
 # Prepare the model here as in section 1, or point the engine at your existing folder.
 ./oneocr model page.png
 ./oneocr --text model page.png
@@ -128,8 +128,8 @@ Requirements:
 The binaries are not notarized. The Apple Silicon binary is ad-hoc signed.
 
 ```
-tar xzf oneocr-1.1.0-nomodel-macos-arm64.tar.gz
-cd oneocr-1.1.0-nomodel-macos-arm64
+tar xzf oneocr-1.2.0-nomodel-macos-arm64.tar.gz
+cd oneocr-1.2.0-nomodel-macos-arm64
 # Prepare the model here as in section 1, or point the engine at your existing folder.
 ./oneocr model page.png
 python3 selftest/selftest.py model
@@ -137,7 +137,7 @@ python3 selftest/selftest.py model
 
 ## 5. Browser
 
-Unpack `oneocr-1.1.0-nomodel-wasm.zip` for CPU or `oneocr-1.1.0-nomodel-webgpu.zip` for experimental GPU recognition.
+Unpack `oneocr-1.2.0-nomodel-wasm.zip` for CPU or `oneocr-1.2.0-nomodel-webgpu.zip` for experimental GPU recognition.
 Run `python serve.py` in that folder. Open <http://127.0.0.1:8765/>, choose the extracted model folder and an image, and click **Read image**.
 The model and images stay local. The demo uses a local web server. Your own app can serve the SDK files without Python.
 Use `createOCR` from `sdk.js` as shown in the browser package README. For the GPU package use a browser with WebGPU and WebAssembly JSPI and enable cross-origin isolation.
@@ -195,6 +195,10 @@ C++: `sdk/cpp/oneocr.hpp` is a header-only C++17 RAII wrapper (`oneocr::Engine`)
 `--best` turns on every option that reads better: `--accents`, `--lexicon`, `--smalltext` and `--sizefix`. Add `--crop`
 when the image is a single word or line. See the [scores and the cost](BENCHMARKS.md#best-accuracy-mode).
 
+`--crop` returns no lines when the picture holds no text, so be ready for an empty `lines` list. If you know that every crop
+holds text, add `--no-crop-check` (C and C++: mode `crop_check` set to `0`, Python: `crop_check=False`). It then keeps the
+few words that the check would drop, mostly single letters or digits and blurred words. [What the check does](BENCHMARKS.md#pictures-without-text).
+
 | Where | How |
 |---|---|
 | CLI | `--best` |
@@ -212,6 +216,7 @@ They have their own licenses, listed in [`wordlists/README.md`](wordlists/README
 | Message | Meaning |
 |---|---|
 | `image size WxH outside 50..10000` | The default mode refuses such images, as the DLL does. Use `--sizefix`. |
+| No lines for a crop that does hold text | `--crop` took the picture for one without text. Add `--no-crop-check`. |
 | `lexicon mode: cannot read ...lexicon.oolx` | `--best` and `--lexicon` need the word lists. Keep the package's `wordlists/` folder next to `bin/` or `lib/`. |
 | `cannot read manifest.json` | Run the extractor first and pass the directory that contains `manifest.json`. |
 | `... bad_alloc` / `bad allocation` | Out of memory during a page. The handle stays usable. |

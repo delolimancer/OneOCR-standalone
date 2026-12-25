@@ -11,8 +11,8 @@
 //   void  oc_destroy(void* h)
 //   int   oc_set_mode(void* h, const char* name, const char* value)   improved modes (all off by default; not the
 //         DLL's behaviour): "best" 0/1: the next four at once; "accents" 0/1, "lexicon" 0/1, "smalltext" 0/1, "sizefix"
-//         0/1/asis/scaleN/padN; "crop" 0/1, "crop_fallback" <confidence> (EXPERIMENTAL), as the ONEOCR_BEST /
-//         ONEOCR_ACCENTS / ONEOCR_LEXICON / ONEOCR_SMALLTEXT / ONEOCR_SIZEFIX / ONEOCR_CROP / ONEOCR_CROP_FALLBACK
+//         0/1/asis/scaleN/padN; "crop" 0/1, "crop_check" 1/0 (part of crop, on by default), "crop_min_conf" <confidence>, "crop_fallback" <confidence> (EXPERIMENTAL), as the ONEOCR_BEST /
+//         ONEOCR_ACCENTS / ONEOCR_LEXICON / ONEOCR_SMALLTEXT / ONEOCR_SIZEFIX / ONEOCR_CROP / ONEOCR_CROP_CHECK / ONEOCR_CROP_MIN_CONF / ONEOCR_CROP_FALLBACK
 //         variables, which oc_create reads (research/port/M2B_MODES.md, research/program2/README.md). 0, or -1 (oc_error(h)). Also "webgpu" (ONEOCR_WEBGPU):
 //         the model roles run on ONNX Runtime's WebGPU EP in the WebAssembly + WebGPU build (research/port/
 //         M4_WEBGPU.md; an error elsewhere unless "0"), set before the first run.
@@ -59,6 +59,9 @@ struct Modes {  // improved modes, all off by default (core/modes.inc, core/acce
     std::string size_fix;      // "": off; asis | scaleN | padN
     bool crop = false;
     double crop_fallback = 0;  // EXPERIMENTAL
+    bool crop_check = true;    // crop mode, on unless it is turned off: a picture without text gives no lines
+    double crop_min_conf = 0;  // crop mode: a line that is less certain than this is left out
+    bool judged() const { return crop && crop_check; }  // (a page's lines are read with the same code, and not checked)
 };
 
 struct Core {
@@ -189,6 +192,7 @@ static NativeProf* native_prof(Core& C, const std::string& prof) {
 #include "core/lexmode.inc"
 #include "core/modes.inc"
 #include "core/consensus.inc"
+#include "core/lang.inc"
 
 // The ONNX Runtime library: the argument, ONEOCR_ORT_LIB, else the platform's name next to this library / on the
 // loader's path.
@@ -227,7 +231,7 @@ API void* oc_create(const char* model_dir, const char* ort_library, int threads)
         C->eng = make_engine(*C);
         if (C->eng < 0) return set_last_error("no AuxMltCls model"), nullptr;
         // the improved modes' variables, read as OneOCR.__init__ reads them
-        for (const char* v : {"ONEOCR_BEST", "ONEOCR_ACCENTS", "ONEOCR_LEXICON", "ONEOCR_SMALLTEXT", "ONEOCR_CROP", "ONEOCR_CROP_FALLBACK", "ONEOCR_SIZEFIX", "ONEOCR_WEBGPU"})
+        for (const char* v : {"ONEOCR_BEST", "ONEOCR_ACCENTS", "ONEOCR_LEXICON", "ONEOCR_SMALLTEXT", "ONEOCR_CROP", "ONEOCR_CROP_CHECK", "ONEOCR_CROP_MIN_CONF", "ONEOCR_CROP_FALLBACK", "ONEOCR_SIZEFIX", "ONEOCR_WEBGPU"})
             if (const char* e = std::getenv(v))
                 if (!set_mode(*C, v, e)) return set_last_error(C->err), nullptr;
         return C.release();

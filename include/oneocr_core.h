@@ -50,10 +50,16 @@ ONEOCR_API int oc_set_threads(void* h, int threads, int det_threads);
  *   "smalltext"      "0" | "1"                       a page of small text is detected again at a larger size
  *   "sizefix"        "0" | "1" | "asis" | "scaleN" | "padN"   read images outside the DLL's 50..10000 px limit
  *   "crop"           "0" | "1"                       the image is one word / line crop, read without the detector
+ *   "crop_check"     "1" | "0"                       with "crop", and on unless set to "0": no lines when the picture
+ *                                                    holds no text. "0": every picture is taken for text, for crops that
+ *                                                    are known to hold some (the check drops about 5 right words in 1000,
+ *                                                    and 5 in 100 that are a single letter or digit)
+ *   "crop_min_conf"  "0" .. "1"                      with "crop": leave out a line whose words are less certain than this
+ *                                                    on average; "0.3" suits crops that may hold no text ("0": keep all)
  *   "crop_fallback"  confidence                      EXPERIMENTAL: page pipeline below that line confidence
  *   "webgpu"         "0" | "all" | roles             EXPERIMENTAL, WebAssembly + WebGPU build only
  * The ONEOCR_BEST / ONEOCR_ACCENTS / ONEOCR_LEXICON / ONEOCR_SMALLTEXT / ONEOCR_SIZEFIX / ONEOCR_CROP /
- * ONEOCR_CROP_FALLBACK / ONEOCR_WEBGPU environment variables set the same at oc_create. */
+ * ONEOCR_CROP_CHECK / ONEOCR_CROP_MIN_CONF / ONEOCR_CROP_FALLBACK / ONEOCR_WEBGPU environment variables set the same at oc_create. */
 ONEOCR_API int oc_set_mode(void* h, const char* name, const char* value);
 
 /* OCR one RGB image (3 bytes per pixel, `stride` bytes per row). Returns the JSON result (free it with oc_free), or

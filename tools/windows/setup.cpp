@@ -237,7 +237,7 @@ struct Window {
         c.g.DrawArc(&p,38.f,435.f,9.f,12.f,180.f,180.f);
         c.label(tr(L"Offline  ·  Your files stay on this device", L"Ngoại tuyến  ·  Tệp chỉ được xử lý trên máy này"),
                 61,425,450,36,13,muted);
-        c.label(L"1.1.0",505,425,45,36,13,muted,false,true);
+        c.label(L"1.2.0",505,425,45,36,13,muted,false,true);
     }
 
     void drawButton(const DRAWITEMSTRUCT& d) {

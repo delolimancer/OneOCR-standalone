@@ -5,8 +5,8 @@
 //   oneocr_cli [--ort LIB] [--threads N] [--text] [MODE ...] MODEL_DIR IMAGE [IMAGE ...]   (or MODEL_DIR --list FILE)
 //   MODE (improved modes, off by default, not the DLL's behaviour; research/port/M2B_MODES.md,
 //   research/program2/README.md): --best (accents + lexicon + smalltext + sizefix), --accents, --lexicon, --smalltext,
-//   --sizefix [asis|scaleN|padN] (alone: scale50), --crop, --crop-fallback CONF (EXPERIMENTAL), or --mode NAME=VALUE
-//   (oc_set_mode). They override the ONEOCR_ACCENTS / ONEOCR_SIZEFIX / ONEOCR_CROP / ONEOCR_CROP_FALLBACK variables.
+//   --sizefix [asis|scaleN|padN] (alone: scale50), --crop, --no-crop-check, --crop-min-conf CONF, --crop-fallback CONF (EXPERIMENTAL), or --mode NAME=VALUE
+//   (oc_set_mode). They override the ONEOCR_ACCENTS / ONEOCR_SIZEFIX / ONEOCR_CROP / ONEOCR_CROP_CHECK / ONEOCR_CROP_MIN_CONF / ONEOCR_CROP_FALLBACK variables.
 //   oneocr_cli --decode DIR IMAGE [IMAGE ...]    (check of the decoder: DIR/<k>.rgb raw pixels, no OCR)
 //
 // Prints one JSON object per image and line: {"image": path, "result": {angle, lines}} (OneOCR.run's result) or
@@ -34,7 +34,7 @@ static bool load_image(const std::string& path, std::vector<u8>& rgb, int& W, in
 static int usage() {
     std::fprintf(stderr, "usage: oneocr_cli [--ort LIB] [--threads N] [--text] [MODE ...] MODEL_DIR IMAGE [IMAGE ...]\n"
                          "       oneocr_cli [--ort LIB] [--threads N] [--text] [MODE ...] MODEL_DIR --list FILE\n"
-                         "MODE: --best | --accents | --lexicon | --smalltext | --sizefix [asis|scaleN|padN] | --crop | --crop-fallback CONF |"
+                         "MODE: --best | --accents | --lexicon | --smalltext | --sizefix [asis|scaleN|padN] | --crop | --no-crop-check | --crop-min-conf CONF | --crop-fallback CONF |"
                          " --mode NAME=VALUE\n");
     return 2;
 }
@@ -81,6 +81,10 @@ static int cli_main(std::vector<std::string> a) {
     for (size_t i = 1; i < a.size(); i++) {
         if (a[i] == "--best" || a[i] == "--accents" || a[i] == "--lexicon" || a[i] == "--smalltext" || a[i] == "--crop")
             modes.push_back({a[i].substr(2), "1"});
+        else if (a[i] == "--crop-check" || a[i] == "--no-crop-check")  // (the first is how --crop reads anyway)
+            modes.push_back({"crop_check", a[i][2] == 'n' ? "0" : "1"});
+        else if (a[i] == "--crop-min-conf" && i + 1 < a.size())
+            modes.push_back({"crop_min_conf", a[++i]});
         else if (a[i] == "--crop-fallback" && i + 1 < a.size())
             modes.push_back({"crop_fallback", a[++i]});
         else if (a[i] == "--sizefix")

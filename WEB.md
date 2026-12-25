@@ -23,8 +23,8 @@ a complete HTML example. Include all files below from your chosen package in a s
 | Package | Files |
 |---|---|
 | Both | `sdk.js`, `oneocr.js`, `worker.js`, `wordlists/` and optional `sdk.d.ts`, `oneocr.d.ts` |
-| `oneocr-1.1.0-nomodel-wasm.zip` | `oneocr.mjs`, `oneocr.wasm`, `oneocr_st.mjs`, `oneocr_st.wasm` |
-| `oneocr-1.1.0-nomodel-webgpu.zip` | `oneocr_gpu.mjs`, `oneocr_gpu.wasm` |
+| `oneocr-1.2.0-nomodel-wasm.zip` | `oneocr.mjs`, `oneocr.wasm`, `oneocr_st.mjs`, `oneocr_st.wasm` |
+| `oneocr-1.2.0-nomodel-webgpu.zip` | `oneocr_gpu.mjs`, `oneocr_gpu.wasm` |
 
 ```js
 import { createOCR } from "./sdk.js";
@@ -38,7 +38,7 @@ try {
 ```
 
 For the best accuracy pass `{ modes: { best: "1" } }` as the second argument of `createOCR`. The SDK then loads the two
-word lists (14.5 MB) from `wordlists/` next to `sdk.js`. The default mode does not need them.
+word lists (16.8 MB) from `wordlists/` next to `sdk.js`. The default mode does not need them.
 
 `folderInput` is an `<input type="file" webkitdirectory multiple>` and `imageInput` selects a local image.
 To read multiple pages, reuse the instance and terminate it after the last page.
@@ -72,6 +72,9 @@ ocr.terminate();                                             // frees the worker
 
 (*) `best` and `lexicon` also need `lexicon.oolx` and `wordseq.oolx` among the files given to `OneOCR.create`, as
 `{ rel: "lexicon.oolx", data: blob }`. `createOCR` in `sdk.js` adds them for you when you ask for the mode.
+
+For a picture that is one word or line, pass `{ modes: { crop: "1", best: "1" } }`. `lines` is empty when the picture holds no
+text. Add `crop_check: "0"` when every picture is known to hold some.
 
 - **Cancel:** `run(image, { signal })` with an `AbortController`; aborting rejects with an `AbortError`. A run cannot
   be stopped inside WebAssembly, so the worker is terminated and the next call starts a new one (the model is read

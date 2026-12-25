@@ -1,8 +1,8 @@
 # Microsoft OneOCR and OneOCR Standalone
 
-[Project overview](README.md) · [Platform coverage](SUPPORT.md) · [Download the SDKs](https://github.com/delolimancer/OneOCR-standalone/releases/tag/v1.1.0)
+[Project overview](README.md) · [Platform coverage](SUPPORT.md) · [Download the SDKs](https://github.com/delolimancer/OneOCR-standalone/releases/tag/v1.2.0)
 
-This report compares the original Windows Snipping Tool implementation (`oneocr.dll`) with the C++ port in v1.0.0. The default mode of v1.1.0 returns the same results. It also covers the new [best accuracy mode](#best-accuracy-mode) of v1.1.0. Both implementations used the same [OneOCR model](README.md#quick-start). The DLL comparison ran the `oneocr_core.dll` and ONNX Runtime binaries of the v1.0.0 Windows x64 SDK.
+This report compares the original Windows Snipping Tool implementation (`oneocr.dll`) with the C++ port in v1.0.0. The default mode of v1.2.0 returns the same results. It also covers the [best accuracy mode](#best-accuracy-mode) of v1.2.0. Both implementations used the same [OneOCR model](README.md#quick-start). The DLL comparison ran the `oneocr_core.dll` and ONNX Runtime binaries of the v1.0.0 Windows x64 SDK.
 
 | Question | Evidence |
 | --- | --- |
@@ -135,7 +135,7 @@ The ground-truth scores above use the original DLL benchmark’s scoring rules. 
 
 ## Best accuracy mode
 
-`--best`, new in 1.1.0, reads doubtful text again. It turns on `--accents`, `--lexicon`, `--smalltext` and `--sizefix`. For images that are a single word or line, use `--crop --best`.
+`--best` reads doubtful text again. The scores below are those of v1.2.0. It turns on `--accents`, `--lexicon`, `--smalltext` and `--sizefix`. For images that are a single word or line, use `--crop --best`.
 
 **It uses no new model and no training.** Microsoft's model file holds nine recognizers. Where the default one is unsure, `--best` asks the others that know the same letters, tries a few different crops of the line, and lets word lists settle what is left.
 
@@ -148,15 +148,15 @@ Every row compares the same images. "Other engine" is the one with the highest s
 | Dataset | Images | Default | `--best` | Other engine | Score | Δ [95% interval] |
 | --- | ---: | ---: | ---: | --- | ---: | ---: |
 | CORD | 40 | 95.41 | **95.86** | docTR (CPU) | 92.36 | +3.50 [+1.76, +5.34] |
-| ROBUST | 180 | 92.54 | **94.62** | SumoOCR tiny (CPU) | 92.04 | +2.58 [+1.89, +3.34] |
+| ROBUST | 180 | 92.54 | **94.64** | SumoOCR tiny (CPU) | 92.04 | +2.60 [+1.91, +3.36] |
 | FUNSD | 40 | 92.97 | **95.02** | PaddleOCR (GPU) | 92.47 | +2.55 [+1.81, +3.19] |
+| XFUND-pt | 25 | 96.44 | **98.32** | SumoOCR tiny (CPU) | 96.55 | +1.78 [+1.00, +2.81] |
 | XFUND-it | 25 | 97.07 | **97.63** | SumoOCR tiny (CPU) | 95.97 | +1.65 [+0.24, +3.22] |
 | SROIE | 40 | 95.47 | **96.03** | PaddleOCR (GPU) | 94.55 | +1.48 [+0.94, +2.07] |
-| XFUND-pt | 25 | 96.44 | **97.93** | SumoOCR tiny (CPU) | 96.55 | +1.38 [+0.65, +2.33] |
 | XFUND-de | 25 | 97.26 | 97.84 | SumoOCR tiny (CPU) | 96.96 | +0.88 [−1.49, +3.38] |
 | XFUND-ja | 25 | 98.32 | **98.77** | PaddleOCR (GPU) | 98.01 | +0.76 [+0.42, +1.11] |
-| XFUND-fr | 25 | 91.50 | **95.22** | PaddleOCR (GPU) | 94.60 | +0.62 [+0.07, +1.19] |
-| XFUND-es | 25 | 97.91 | **98.76** | PaddleOCR v5 server (GPU) | 98.33 | +0.43 [+0.09, +0.77] |
+| XFUND-fr | 25 | 91.50 | **95.26** | PaddleOCR (GPU) | 94.60 | +0.65 [+0.07, +1.26] |
+| XFUND-es | 25 | 97.91 | **98.90** | PaddleOCR v5 server (GPU) | 98.33 | +0.57 [+0.26, +0.88] |
 | XFUND-zh | 25 | 98.60 | 98.66 | PaddleOCR (GPU) | 98.64 | +0.02 [−0.22, +0.34] |
 | OmniDocBench | 60 | 96.27 | 97.07 | PaddleOCR (GPU) | 97.29 | −0.22 [−0.68, +0.07] |
 | ScreenParse | 39 | 65.64 | 66.03 | SumoOCR tiny (CPU) | 66.55 | −0.52 [−3.55, +2.41] |
@@ -165,16 +165,17 @@ Every row compares the same images. "Other engine" is the one with the highest s
 
 | Dataset | Images | Default | `--crop --best` | Other engine | Score | Δ [95% interval] |
 | --- | ---: | ---: | ---: | --- | ---: | ---: |
-| IC15w | 150 | 64.67 | 88.67 | PP-OCRv6 medium, recognizer only | 86.00 | +2.67 [−0.67, +6.67] |
+| IC15w | 150 | 64.67 | 88.00 | PP-OCRv6 medium, recognizer only | 86.00 | +2.00 [−2.00, +6.00] |
 | IAM | 150 | 71.27 | **92.22** | PaddleOCR v6 small (CPU) | 88.36 | +3.87 [+2.25, +5.75] |
-| SVTP | 150 | 73.33 | 94.00 | PP-OCRv6 medium, recognizer only | 90.67 | +3.33 [−1.33, +8.00] |
+| SVTP | 150 | 73.33 | 93.33 | PP-OCRv6 medium, recognizer only | 90.67 | +2.67 [−2.00, +6.67] |
 | XFUND-ja-lines | 300 | 85.89 | **97.88** | Hayai, Japanese only (GPU) | 96.41 | +1.47 [+0.06, +2.83] |
-| IC13 | 150 | 86.67 | 98.00 | PP-OCRv6 medium, recognizer only | 97.33 | +0.67 [−1.33, +2.67] |
+| IC13 | 150 | 86.67 | 97.33 | PP-OCRv6 medium, recognizer only | 97.33 | 0.00 [−2.67, +2.67] |
 | SVT | 150 | 85.33 | 95.33 | PP-OCRv6 medium, recognizer only | 92.67 | +2.67 [−1.33, +6.67] |
 | IIIT5K | 150 | 89.33 | 94.67 | PP-OCRv6 medium, recognizer only | 95.33 | −0.67 [−4.00, +2.00] |
 
 - `--best` was clearly ahead on 11 of these 20 samples. No engine was clearly ahead of it.
 - Three scores are lower than the other engine's: OmniDocBench (0.22 points), ScreenParse (0.52) and IIIT5K (0.67, one word in 150).
+- Every crop here holds text, but `--crop` still checks for it. The check left out one right word on each of IC15w, SVTP and IC13. With `--no-crop-check` these score 88.67, 94.00 and 98.00, and the other rows stay the same.
 - On OmniDocBench the gap comes from pages of handwritten Chinese notes. The model has one recognizer for Chinese, and it was made for printed text.
 - "Recognizer only" means PP-OCRv6 medium without its page detector, the strongest setup we found for cropped words. It read the original crops, as `--crop --best` did. The default mode and the engines with a page detector read resized and padded copies.
 - Reading the IAM lines as pages, without `--crop`, gives 91.85.
@@ -184,28 +185,30 @@ Every row compares the same images. "Other engine" is the one with the highest s
 | Dataset | Images | Default | `--best` | Change |
 | --- | ---: | ---: | ---: | ---: |
 | ICDAR2015 | 49 | 74.30 | 81.12 | +6.82 |
-| VinText | 50 | 78.73 | 82.93 | +4.19 |
-| HierText | 50 | 84.34 | 88.12 | +3.78 |
+| VinText | 50 | 78.73 | 85.97 | +7.24 |
+| HierText | 50 | 84.34 | 88.14 | +3.80 |
 | TextOCR | 50 | 75.77 | 79.22 | +3.45 |
-| CC-OCR | 49 | 84.60 | 85.56 | +0.95 |
+| CC-OCR | 49 | 84.60 | 86.59 | +1.99 |
+
+The Vietnamese part of `--best` was designed on 44 of these 50 VinText images and on the 7 Vietnamese pages of CC-OCR, so these two scores flatter it.
 
 ### How far to trust these numbers
 
 The settings were chosen on other images of the same datasets. The images above were scored after each development round, and twice a fault seen there led to a fix. So this is not a blind test. The table below uses a third set of images, held back from choosing the settings and checked after each round.
 
-| Held-back images | Default | `--crop --best` | PP-OCRv6 small | PP-OCRv6 medium |
-| --- | ---: | ---: | ---: | ---: |
-| IC15w · 500 words | 70.80 | **88.20** | 79.80 | 83.00 |
-| IIIT5K · 500 words | 92.80 | **98.80** | 98.20 | 98.60 |
-| IC13 · 266 words | 91.73 | **99.25** | 97.37 | 98.50 |
-| IAM · 300 handwritten lines | 65.76 | **91.80** | 85.56 | 82.65 |
-| XFUND-ja-lines · 300 lines | 83.59 | **98.85** | 95.99 | 96.13 |
+| Held-back images | Default | `--crop --best` | With `--no-crop-check` | PP-OCRv6 small | PP-OCRv6 medium |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| IC15w · 500 words | 70.80 | 87.20 | **88.20** | 79.80 | 83.00 |
+| IIIT5K · 500 words | 92.80 | 97.60 | **98.80** | 98.20 | 98.60 |
+| IC13 · 266 words | 91.73 | 98.87 | **99.25** | 97.37 | 98.50 |
+| IAM · 300 handwritten lines | 65.76 | **91.80** | **91.80** | 85.56 | 82.65 |
+| XFUND-ja-lines · 300 lines | 83.59 | **98.85** | **98.85** | 95.99 | 96.13 |
 
-Bold marks the highest score. Both PP-OCRv6 columns ran the recognizer only.
+Bold marks the highest score. Both PP-OCRv6 columns ran the recognizer only, which takes every crop for text, as `--no-crop-check` does. With the check on, IIIT5K falls below both of them: the check dropped 6 of its 494 right words, five of them one or two characters long.
 
 ### What it costs
 
-Windows 11 x64, Intel Core i5-12400F, warm runs in alternating order.
+Windows 11 x64, Intel Core i5-12400F, warm runs in alternating order. The table was measured with 1.1.0. In 1.2.0 a page with `--best` takes about 1% longer, or about 9% when it is in Vietnamese.
 
 | Input | Default | `--best` |
 | --- | ---: | ---: |
@@ -216,7 +219,34 @@ Windows 11 x64, Intel Core i5-12400F, warm runs in alternating order.
 | First image in a new process | 352 ms | 564 ms |
 | Working set, pages | 568 MB | 642 MB |
 
-On 1,582 crops without any text, `--best` reported text on 8. With `--crop --best` it was 540, because crop mode always assumes that the image is a word or line. Use `--crop` only on images that hold text.
+### Pictures without text
+
+Up to 1.1.0 crop mode took every picture for text. Since 1.2.0 it first asks the model's own classifier, rejection model and detector whether there is any, and returns no lines if they say no. The test below used 2,332 pictures without text, cut from photos, wallpapers and document pages. Other parts of the same images helped to choose the settings. These parts did not, and the test was run once.
+
+| Mode | Pictures that still gave text, without the check | With the check |
+| --- | ---: | ---: |
+| `--crop --best` | 815 | **14** |
+| `--crop` | 683 | **11** |
+
+About half of the 14 hold real pen strokes, digits or rows of dots. The rest are patterns that look like letters.
+
+**What the check costs.** It also leaves out some right words. This is every crop of the five word datasets with `--crop --best`, compared with the same run and `--no-crop-check`. A word is left out or kept. Its text never changes.
+
+| Dataset | Images | Accuracy without the check | With the check | Right words left out |
+| --- | ---: | ---: | ---: | ---: |
+| IC15w | 2,077 | 87.53 | 86.81 | 15 of 1,818 |
+| IIIT5K | 3,000 | 98.17 | 97.83 | 10 of 2,945 |
+| IC13 | 1,015 | 97.93 | 97.44 | 5 of 994 |
+| SVT | 647 | 96.29 | 96.14 | 1 of 623 |
+| SVTP | 645 | 92.25 | 92.09 | 1 of 595 |
+
+That is 32 of 6,975 right words, or 0.46%. **Length matters most:** 7 of 137 single letters and digits (5.1%), 6 of 410 words of two characters (1.5%), 9 of 964 of three (0.9%) and 10 of 5,464 longer ones (0.2%). Some of the short ones were perfectly clear, such as the house number `65`. If your crops are single letters or digits, use `--no-crop-check`.
+
+On 336 handwritten IAM lines it left out none, and on 1,284 short form fields 4. The form fields have no hand-made labels: "right" means that the crop gave the same text as the whole page. Part of all these crops also helped to choose the settings.
+
+The time per crop rose by about 0.2 ms with `--crop --best` and 0.5 ms with `--crop`.
+
+Without `--crop`, `--best` reported text on 8 of 1,582 crops that hold none.
 
 ## Other optional modes
 

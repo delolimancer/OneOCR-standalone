@@ -2,6 +2,33 @@
 
 All notable changes to OneOCR standalone. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-25
+
+The default mode is unchanged: it returned the same results as 1.0.0 on every image compared.
+
+### Changed
+
+- **`--crop` returns no lines when the picture holds no text.** Until now crop mode took every picture for text and often
+  made something up. On 2,332 pictures without text, `--crop --best` reported text on 815 before and on 14 now. **An app
+  that uses crop mode must expect an empty `lines` list.**
+  - The check also leaves out a few right words: about 5 in 1,000 overall, but 5 in 100 when the crop is a single letter or digit.
+  - Turn it off when every crop is known to hold text: `--no-crop-check`, `oc_set_mode(handle, "crop_check", "0")`,
+    `OneOCR(..., crop_check=False)`, `modes: { crop_check: "0" }` or `ONEOCR_CROP_CHECK=0`. No crop is left out then.
+- **Better Vietnamese with `--best` and `--lexicon`.** The marks of a word are chosen from the picture and from the word
+  before it, for the whole line at once. Letters are never changed. VinText rose from 82.93 to 85.97. Most of its
+  images also helped to design this.
+- Other languages with diacritics also gain a little, and `n.°` is written `n.º` in Spanish and Portuguese.
+- `wordlists/wordseq.oolx` also holds Vietnamese syllable pairs and grew from 5.9 to 8.1 MB.
+
+### Added
+
+- `--crop-min-conf CONF` (mode `crop_min_conf`): leave out a cropped line whose words are less certain than this on average.
+
+### Compatibility
+
+- The C API and the JSON format have not changed. `oc_set_mode` accepts two more names.
+- The same extracted `model/` folder works. Ship the new `wordlists/` with the new library.
+
 ## [1.1.0] — 2026-12-24
 
 The default mode is unchanged: it returned the same results as 1.0.0 on every image compared.

@@ -1,10 +1,11 @@
-# OneOCR standalone 1.1.0 — support matrix
+# OneOCR standalone 1.2.0 — support matrix
 
 For the direct comparison with the original Microsoft OneOCR DLL, see [benchmarks by dataset](BENCHMARKS.md). This page covers the port's platform support and regression tests. See [build notes](BUILD.md#release-packages) for packaging details.
 
-**What 1.1.0 changes.** It adds the `best`, `lexicon` and `smalltext` modes. The default mode still returns the results of
-1.0.0, so the default-mode figures on this page, measured with 1.0.0, hold for this release. The checks run again for
-1.1.0 are in [Checked for 1.1.0](#checked-for-110).
+**What 1.2.0 changes.** `crop` returns no lines when the picture holds no text, and `best` and `lexicon` choose diacritics in
+context. The default mode still returns the results of 1.0.0, so the default-mode figures on this page, measured with 1.0.0,
+hold for this release. The `crop` figures were measured without the new check (`crop_check` set to `0`). The checks run
+again for 1.2.0 are in [Checked for 1.2.0](#checked-for-120).
 
 The 1.0.0 runtime came from release candidate 7 (RC7):
 
@@ -54,17 +55,17 @@ The status labels were reached with 1.0.0.
 | Browser, WebGPU | `webgpu.zip` (`oneocr_gpu.*`) | EXPERIMENTAL | Chrome / Edge with JSPI + WebGPU; slower than the CPU build on every machine measured. The WebGPU SDK requests GPU recognition explicitly |
 | Safari | — | UNVERIFIED | no Apple machine |
 
-## Checked for 1.1.0
+## Checked for 1.2.0
 
-| Platform | Default mode | `--best` | Package |
-|---|---|---|---|
-| Windows x64 | Same on 1,450 images from 25 datasets | Accuracy benchmark, self-test | Self-test, Setup with a real model, C and C++ examples, Python binding |
-| Linux x64 (QEMU) | 3 images equal to Windows x64 | 3 images and 8 crops equal to Windows x64 | Checksums, C and C++ examples, Python binding. The full self-test takes hours in this emulator and was not run again |
-| Linux ARM64 (QEMU) | Self-test equal to Windows x64 | Self-test equal to Windows x64 | Self-test, C and C++ examples, Python binding |
-| WebAssembly, threaded | 537 of 539 equal lines on 16 pages | 539 of 540 equal lines on 16 pages, 64 of 64 crops | Demo page in Chrome and Edge, extension in Edge |
-| WebAssembly, single thread | 537 of 539 equal lines | 539 of 540 equal lines, 64 of 64 crops | Demo page in Edge without isolation headers |
-| WebGPU | 535 of 539 equal lines | 535 of 540 equal lines | Demo page in Chrome |
-| Windows ARM64, macOS | Not run | Not run | Static checks, and a start without a model on GitHub's runners |
+| Platform | Default mode | `--best` | `--crop --best`, 24 pictures (12 without text) | Package |
+|---|---|---|---|---|
+| Windows x64 | Same as 1.0.0 on 1,350 images from 25 datasets | Accuracy benchmark, self-test | Accuracy benchmark | Self-test, Setup with a real model, C and C++ examples, Python binding |
+| Linux x64 (QEMU) | 3 images equal to Windows x64 | 3 images equal to Windows x64 | 14 of the 24 (6 without text) and 8 other crops, all equal | Checksums, C and C++ examples, Python binding. The full self-test takes hours in this emulator and was not run again |
+| Linux ARM64 (QEMU) | Self-test equal to Windows x64 | Self-test equal to Windows x64 | 24 of 24 equal | Self-test, C and C++ examples, Python binding |
+| WebAssembly, threaded | 537 of 539 equal lines on 16 pages | 539 of 540 equal lines on 16 pages | 24 of 24 equal | Demo page in Chrome and Edge, extension in Edge |
+| WebAssembly, single thread | 537 of 539 equal lines | 539 of 540 equal lines | 24 of 24 equal | Demo page in Edge without isolation headers |
+| WebGPU | 535 of 539 equal lines | 535 of 540 equal lines | 24 of 24 equal | Demo page in Chrome |
+| Windows ARM64, macOS | Not run | Not run | Not run | Static checks, and a start without a model on GitHub's runners |
 
 - "Same" means the same text, boxes and confidences as 1.0.0. "Equal lines" compares the text of each line with Windows x64.
 - Accuracy and cost of `--best` were measured on Windows x64 only. See [benchmarks](BENCHMARKS.md#best-accuracy-mode).
@@ -178,8 +179,8 @@ Measured with RC7 on an Intel Core i5-12400F running Windows 11 (2026-12-14). Se
 
 Median time from process launch to exit for one FUNSD page, over six launches per command, was 0.353 s for `oneocr_cli.exe`, 0.691 s for the Python reference and 0.947 s for the DLL called from Python. These timings include image decoding and, for the Python commands, interpreter startup.
 
-Footprint of 1.1.0 (win-x64, uncompressed): `oneocr_core.dll` 1.1 MB and `oneocr_cli.exe` 1.6 MB, plus ONNX Runtime 1.27.0
-(15.4 MB). The word lists add 14.5 MB and are needed only by `best` and `lexicon`.
+Footprint of 1.2.0 (win-x64, uncompressed): `oneocr_core.dll` 1.2 MB and `oneocr_cli.exe` 1.6 MB, plus ONNX Runtime 1.27.0
+(15.4 MB). The word lists add 16.8 MB and are needed only by `best` and `lexicon`.
 
 Timings in QEMU come from emulation, so they are not performance figures. There are no performance figures for Linux,
 macOS or ARM64.
@@ -214,5 +215,6 @@ macOS or ARM64.
 - macOS packages are not notarized (arm64: ad-hoc signed). The shipped ONNX Runtime needs macOS 14.0 (arm64) /
   13.4 (Intel).
 - WebGPU is EXPERIMENTAL and slower than the CPU build; Safari is untested.
-- `--crop --best` treats every image as a word or line. On crops without text it still reports something about a third of
-  the time, so use it only on images that hold text.
+- `--crop` leaves out a few right words along with the pictures that hold no text, mostly single letters or digits and blurred
+  words. It still reports something on about 1 in 170 pictures without text. See
+  [what the check does](BENCHMARKS.md#pictures-without-text).

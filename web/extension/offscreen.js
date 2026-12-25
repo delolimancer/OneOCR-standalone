@@ -3,7 +3,8 @@
 // Requests (from the service worker, target "offscreen"):
 //   {type: "status", threads?}         load the engine if needed; its load info, modes, pending requests
 //   {type: "ocr", b64, modes?, threads?} OCR one encoded image; modes = the improved modes for this request
-//                                      ({best, accents, lexicon, smalltext, sizefix, crop, crop_fallback}; omitted
+//                                      ({best, accents, lexicon, smalltext, sizefix, crop, crop_check,
+//                                      crop_min_conf, crop_fallback}; omitted
 //                                      ones are off = the DLL's
 //                                      behaviour), applied before the run and kept until a request asks otherwise
 //   {type: "cancel"}                   stop the running request and drop the queued ones (they reply {error:
@@ -15,7 +16,7 @@ let gen = 0;          // worker generation: a terminated worker's late messages 
 let epoch = 0;        // cancel epoch: queued requests from before a cancel are dropped
 let queue = Promise.resolve();
 const DOC_STARTED = Date.now();  // (in status: a recreated offscreen document has a new value)
-const DEFAULT_MODES = { best: "0", accents: "0", lexicon: "0", smalltext: "0", sizefix: "0", crop: "0", crop_fallback: "0" };
+const DEFAULT_MODES = { best: "0", accents: "0", lexicon: "0", smalltext: "0", sizefix: "0", crop: "0", crop_check: "1", crop_min_conf: "0", crop_fallback: "0" };
 const LISTS = ["lexicon.oolx", "wordseq.oolx"];  // word lists of the modes best and lexicon, packaged in wordlists/
 let lists = false;    // the engine was started with them
 const waiting = new Map();

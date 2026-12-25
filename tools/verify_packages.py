@@ -6,7 +6,7 @@ import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = "oneocr-1.1.0-nomodel-"
+PREFIX = "oneocr-1.2.0-nomodel-"
 TARGETS = ("win-x64", "win-arm64", "linux-x64", "linux-arm64",
            "macos-x64", "macos-arm64", "wasm", "webgpu")
 BLOCKED = re.compile(

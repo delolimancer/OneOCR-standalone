@@ -83,7 +83,9 @@ Use interleaved 8-bit RGB pixels in row order. A tightly packed row has `width *
 Convert BGR, RGBA or encoded image bytes to this format first. By default each side must be
 50–10,000 pixels. To read other sizes, call `engine.set_mode("sizefix", "1")` before recognition.
 For the best accuracy, call `engine.set_mode("best", "1")` once after creating the engine. It includes `sizefix`, takes about
-28% longer per page, and needs the word lists described below.
+28% longer per page, and needs the word lists described above.
+For a picture that is one word or line, also set `crop` to `1`. `lines` is then empty when the picture holds no text. Set
+`crop_check` to `0` when every picture is known to hold some.
 The UTF-8 JSON contains `lines[].text`, line and word boxes and `lines[].words[].conf`.
 
 For C or FFI, use `include/oneocr_core.h`. See `sdk/c/example.c` and `sdk/cpp/example.cpp` for executable examples.

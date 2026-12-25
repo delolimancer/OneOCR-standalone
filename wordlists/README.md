@@ -8,7 +8,7 @@ doubtful characters. The default mode never opens them. They contain no text, no
 | File | Content | License |
 |---|---|---|
 | `lexicon.oolx` | 1,449,463 words of 27 languages written in Latin letters, with a frequency per language | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| `wordseq.oolx` | How often one English word follows another, and one Japanese or Chinese character follows the one or two before it | [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/) |
+| `wordseq.oolx` | How often one English word or Vietnamese syllable follows another, and one Japanese or Chinese character follows the one or two before it | [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/) |
 
 ## `lexicon.oolx`
 
@@ -36,7 +36,7 @@ wordfreq asks that its sources be credited:
 ## `wordseq.oolx`
 
 Contains information from [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) (English) and
-[FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) (Japanese and Chinese) by Hugging Face, which are made
+[FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) (Japanese, Chinese and Vietnamese) by Hugging Face, which are made
 available under the Open Data Commons Attribution License (ODC-BY) 1.0. Both are built from
 [Common Crawl](https://commoncrawl.org). The file holds counts turned into probabilities, not the text itself.
 

@@ -62,7 +62,7 @@ Cross-Origin-Embedder-Policy: require-corp
 </script>
 ```
 
-**Best accuracy.** Pass `{ modes: { best: "1" } }` as the second argument of `createOCR`. The SDK then loads the two word lists (14.5 MB) from `wordlists/` and rereads doubtful text, which takes longer. The demo has a checkbox for it. The word lists have [their own licenses](https://github.com/delolimancer/OneOCR-standalone/blob/main/wordlists/README.md).
+**Best accuracy.** Pass `{ modes: { best: "1" } }` as the second argument of `createOCR`. The SDK then loads the two word lists (16.8 MB) from `wordlists/` and rereads doubtful text, which takes longer. The demo has a checkbox for it. The word lists have [their own licenses](https://github.com/delolimancer/OneOCR-standalone/blob/main/wordlists/README.md).
 
 Call `ocr.terminate()` on app teardown. For app-managed local files, pass an array of `{ rel, data }` instead of the folder's `FileList`. Use paths relative to the model folder (e.g. `manifest.json`, `config.pb`, `resources/<filename>`) and a `Blob` or `ArrayBuffer` per file. The image can also be an encoded image buffer. Each line includes text, corner coordinates and words with confidence scores.
 

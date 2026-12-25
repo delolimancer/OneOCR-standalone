@@ -1180,6 +1180,7 @@ static bool cs_single() {  // everything runs on the caller's thread
     return false;
 #endif
 }
+static void lang_crop(const Lexicon& X, const LexMap& M, const NLine& L, OutLine& o);  // core/lang.inc
 static bool crop_consensus(Core& C, NEng& E, const u8* rgb, int w, int h, const CsPage* cut, PageOut& out, bool& taken, CsSure* sure) {
     taken = true;
     const PageOut* page = cut && cut->read ? &cut->P : nullptr;
@@ -1187,6 +1188,17 @@ static bool crop_consensus(Core& C, NEng& E, const u8* rgb, int w, int h, const 
     const CsCfg cf;
     CsView V0;
     NLine& L = V0.L;
+    struct Seen {  // for crop_check: filled in on every way out
+        std::shared_ptr<CropSeen> s;
+        PageOut& out;
+        NLine& L;
+        float rej = -1;
+        void read() { if (s && L.has_mean) rej = std::max(rej, L.mean); }
+        ~Seen() {
+            read();
+            if (s) s->rej = rej, out.seen = s;
+        }
+    } seen{C.mode.judged() ? crop_seen(rgb, w, h) : nullptr, out, L};
     if (!crop_line(C, rgb, w, h, L)) return false;
     // A word is nearly always Latin and upright: that recognizer reads it while the classifier has a look
     CsView early;
@@ -1208,6 +1220,7 @@ static bool crop_consensus(Core& C, NEng& E, const u8* rgb, int w, int h, const 
     } else if (n_classify(E, L) < 0) {
         return C.err = "crop mode: classifier failed", false;
     }
+    if (seen.s) seen.s->text = text_odds(L);
     if (sure && sure->latin) L.script = 2;
     bool undecided = L.script <= 0, flipped = L.flip <= (float)C.M.flip;
     int script = L.script;
@@ -1245,6 +1258,7 @@ static bool crop_consensus(Core& C, NEng& E, const u8* rgb, int w, int h, const 
         OutLine o;
         int k = crop_read(C, E, L, script, flipped, it, o);
         if (k < 0) return false;
+        seen.read();
         if (k == 2) return out.fallback = 1, taken = !cut, true;
         if (k == 1 && script == 1 && C.lex->seq.ja.p) lex_crop(C, E, L, it, o);
         if (k == 1) own.lines.push_back(o), own.angle = page_angle({L.angle}), oconf = line_confidence(it);
@@ -1515,6 +1529,7 @@ static bool crop_consensus(Core& C, NEng& E, const u8* rgb, int w, int h, const 
         if (page && !page->lines.empty() && !page_latin) taken = p.known && p.letters >= 3 && !p.mixed && pconf < cf.r_conf && v > cf.r_lp * (float)p.letters;
     }
     o.script = 2, o.hw_score = py_round(L.hw, 3);
+    lang_crop(*C.lex, M, L, o);
     out.angle = page_angle({L.angle});
     out.lines.push_back(o);
     return true;
